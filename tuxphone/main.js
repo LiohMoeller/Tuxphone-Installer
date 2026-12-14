@@ -210,7 +210,10 @@ else
         await cleanup().catch(() => {});
         return {
           mode: "error",
-          reason: err.message.slice(-500),
+          reason:
+            err.code === "ENOSPC" || /^ENOSPC:/.test(err.message)
+              ? "noSpace"
+              : err.message.slice(-500),
           partial: op === "install" || op === "unlock",
         };
       } finally {

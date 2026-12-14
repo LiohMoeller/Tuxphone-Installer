@@ -3,6 +3,10 @@ let de = navigator.language.startsWith("de"),
   current = { mode: "connect" };
 const tr = (a, b) => (de ? a : b);
 const messages = {
+  noSpace: [
+    "Auf deinem Computer ist zu wenig Speicherplatz frei. Schaffe Platz für temporäre Dateien und versuche es erneut.",
+    "Your computer does not have enough space for temporary files. Free up space on the drive containing the temporary folder and try again.",
+  ],
   empty: [
     "Keine passenden Versionen für dieses Modell auf GitHub gefunden.",
     "No matching releases for this model on GitHub.",
