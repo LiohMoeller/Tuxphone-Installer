@@ -1,6 +1,12 @@
 const Plugin = require("../src/core/plugins/plugin");
-const { identify, describe, requireInstaller } = require("./profiles");
-const device = require("./device.json");
+const {
+  matchProduct,
+  identify,
+  describe,
+  requireInstaller,
+} = require("./profiles");
+const target = require("./targets");
+const device = target("enchilada");
 function ensure(ok, key = "device") {
   if (!ok) throw Error(key);
 }
@@ -13,7 +19,8 @@ function value(out, key, allowed) {
   ensure(
     !/FAILED|error:|unknown command/i.test(out) &&
       lines.length === 1 &&
-      allowed.includes(result),
+      result &&
+      (!allowed || allowed.includes(result)),
     "reply",
   );
   return result;
@@ -85,8 +92,47 @@ class TuxPhone extends Plugin {
     await this.same(serial, "adb");
     await this.run("adb", ["-s", serial, "reboot", "bootloader"]);
   }
-  async inspect(serial, boot) {
+  async product(serial) {
+    const out = await this.run("fastboot", ["-s", serial, "getvar", "product"]);
+    return value(out.toLowerCase(), "product");
+  }
+  async scan() {
+    const current = await this.detect();
+    if (current.mode !== "fastboot") return current;
+    const product = await this.product(current.serial);
+    const match = matchProduct(product);
+    ensure(product !== "sdm670", "model");
+    if (current.profile) {
+      this.verify(current.profile.codename, product);
+      return { ...current, source: "adb" };
+    }
+    if (!match.profile) return { ...current, ...match };
+    return {
+      ...current,
+      ...match,
+      identified: true,
+      source: "fastboot",
+      mode: match.profile.available ? "fastboot" : "unavailable",
+    };
+  }
+  verify(code, product) {
+    target(code);
+    if (code === "sargo") ensure(product === "sargo", "model");
+    else
+      ensure(
+        product === "sdm845" ||
+          matchProduct(product).profile?.codename === code,
+        "model",
+      );
+  }
+  async checkProduct(serial, code) {
+    const identified = this.known.get(serial);
+    ensure(!identified || identified.codename === code, "changed");
+    this.verify(code, await this.product(serial));
+  }
+  async inspect(serial, boot, code = "enchilada") {
     await this.same(serial);
+    await this.checkProduct(serial, code);
     const query = async (key, allowed) => {
       return value(
         await this.run("fastboot", ["-s", serial, "getvar", key]),
@@ -95,24 +141,32 @@ class TuxPhone extends Plugin {
       );
     };
     const unlocked = await query("unlocked", ["yes", "no"]);
-    if (unlocked === "no") return { locked: true, serial };
+    if (unlocked === "no") return { locked: true, serial, code };
     const slot = boot ? await query("current-slot", ["a", "b"]) : null;
-    return { serial, slot, locked: false };
+    return { serial, slot, code, locked: false };
   }
-  async unlock(serial) {
-    const state = await this.inspect(serial, false);
+  async unlock(serial, code = "enchilada") {
+    const state = await this.inspect(serial, false, code);
     ensure(state.locked, "changed");
     await this.same(serial);
     const out = await this.run(
       "fastboot",
-      ["-s", serial, "oem", "unlock"],
+      ["-s", serial, target(code).unlock, "unlock"],
       120000,
     );
     ensure(/\bOKAY\b/.test(out) && !/FAILED|error:/i.test(out), "reply");
   }
   async action__install(plan, images) {
-    const { serial, slot } = plan;
-    const now = await this.inspect(serial, !!slot);
+    const { serial, slot, code } = plan;
+    const device = target(code);
+    ensure(images.code === code, "changed");
+    const path = require("node:path");
+    ensure(
+      path.basename(images.file) === device.image &&
+        (!slot || path.basename(images.loader) === device.loader),
+      "changed",
+    );
+    const now = await this.inspect(serial, !!slot, code);
     ensure(!now.locked && now.slot === slot, "changed");
     const write = async (step, percent, ...args) => {
       this.event.emit("step", step, percent);

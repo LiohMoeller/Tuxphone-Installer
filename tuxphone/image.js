@@ -2,14 +2,15 @@ const fs = require("node:fs");
 const { crc32 } = require("node:zlib");
 const { createHash } = require("node:crypto");
 const path = require("node:path");
-const device = require("./device.json");
+const target = require("./targets");
 
 const repository = "LiohMoeller/Tuxphone";
-const image = "Tuxphone-OnePlus6.img";
+
 function check(ok) {
   if (!ok) throw Error("Invalid image / GPT");
 }
-function validate(file) {
+function validate(file, code = "enchilada") {
+  const sector = target(code).sector;
   const fd = fs.openSync(file, "r");
   try {
     let pos = 0;
@@ -44,17 +45,17 @@ function validate(file) {
       if (kind === 0xcac2) data.fill(read(4), offset, offset + n);
       offset += n;
     }
-    const g = data.subarray(bs, bs * 2);
+    const g = data.subarray(sector, sector * 2);
     check(offset === data.length && g.toString("ascii", 0, 8) === "EFI PART");
     const len = g.readUInt32LE(12),
       expected = g.readUInt32LE(16);
     g.writeUInt32LE(0, 16);
-    check(len >= 92 && len <= bs && crc32(g.subarray(0, len)) === expected);
-    const start = Number(g.readBigUInt64LE(72)) * bs,
+    check(len >= 92 && len <= sector && crc32(g.subarray(0, len)) === expected);
+    const start = Number(g.readBigUInt64LE(72)) * sector,
       count = g.readUInt32LE(80),
       stride = g.readUInt32LE(84);
     const end = start + count * stride;
-    check(start >= 2 * bs && count && stride >= 128 && end <= offset);
+    check(start >= 2 * sector && count && stride >= 128 && end <= offset);
     check(crc32(data.subarray(start, end)) === g.readUInt32LE(88));
     let used = 0;
     for (let p = start; p < end; p += stride) {
@@ -79,7 +80,8 @@ async function get(url, timeout = 3600000) {
   return r;
 }
 const compatibleTag = /^oneplus6-(preview|stable)-\d+-\d+$/;
-async function releases(request = get) {
+async function releases(request = get, code = "enchilada") {
+  const { image, prefix } = target(code);
   const available = new Map();
   for (let page = 1; ; page++) {
     const response = await request(
@@ -106,12 +108,14 @@ async function releases(request = get) {
           .map((a) => a.name),
       );
       if (
-        !["parts.txt", "SHA256SUMS", image + ".xz.part-00"].every((name) =>
-          assets.has(name),
-        )
+        ![
+          prefix + "parts.txt",
+          prefix + "SHA256SUMS",
+          image + ".xz.part-00",
+        ].every((name) => assets.has(name))
       )
         continue;
-      available.set(tag, { tag, published, notes: r.body?.trim() || "" });
+      available.set(tag, { tag, code, published, notes: r.body?.trim() || "" });
     }
     if (!response.headers.get("link")?.includes('rel="next"')) break;
   }
@@ -122,12 +126,16 @@ async function releases(request = get) {
       b.tag.localeCompare(a.tag, "en", { numeric: true }),
   );
 }
-function selectedTag(list, tag) {
-  if (!compatibleTag.test(tag) || !list?.some((r) => r.tag === tag))
+function selectedTag(list, tag, code = "enchilada") {
+  if (
+    !compatibleTag.test(tag) ||
+    !list?.some((r) => r.tag === tag && r.code === code)
+  )
     throw Error("selection");
   return tag;
 }
-function parts(s) {
+function parts(s, code = "enchilada") {
+  const { image } = target(code);
   const list = s.trim().split(/\r?\n/);
   check(
     list.length <= 100 &&
@@ -137,17 +145,23 @@ function parts(s) {
   );
   return list;
 }
-async function prepare(dir, tag, boot, progress) {
+async function prepare(dir, tag, boot, progress, code = "enchilada") {
+  const device = target(code),
+    { image, prefix } = device;
+  if (!compatibleTag.test(tag)) throw Error("selection");
   const base =
     "https://github.com/" + repository + "/releases/download/" + tag + "/";
-  const list = parts(await (await get(base + "parts.txt")).text());
-  const sum = (await (await get(base + "SHA256SUMS")).text())
+  const list = parts(
+    await (await get(base + prefix + "parts.txt")).text(),
+    code,
+  );
+  const sum = (await (await get(base + prefix + "SHA256SUMS")).text())
     .trim()
-    .match(/^([0-9a-f]{64})  Tuxphone-OnePlus6\.img\.xz$/);
-  check(sum);
+    .match(/^([0-9a-f]{64})  (.+)$/);
+  check(sum && sum[2] === image + ".xz");
   const file = path.join(dir, image),
     archive = file + ".xz",
-    loader = path.join(dir, "u-boot-oneplus-enchilada.img");
+    loader = path.join(dir, device.loader);
   const hash = createHash("sha256");
   for (const [i, part] of list.entries()) {
     const response = await get(base + part);
@@ -173,7 +187,7 @@ async function prepare(dir, tag, boot, progress) {
   progress("extract", 71);
   // Explicit output filename, even if an archive supplies a different name.
   await extract(archive, file, []);
-  validate(file);
+  validate(file, code);
   if (boot) {
     progress("loader", 78);
     const zip = path.join(dir, "uboot.zip");
@@ -187,7 +201,7 @@ async function prepare(dir, tag, boot, progress) {
     if (digest.digest("hex") !== device.sha256)
       throw Error("U-Boot SHA-256 mismatch");
   }
-  return { file, loader };
+  return { file, loader, code };
 }
 async function extract(source, target, entries) {
   const proc = require("node:child_process").spawn(

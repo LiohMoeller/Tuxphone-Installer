@@ -4,8 +4,8 @@ let de = navigator.language.startsWith("de"),
 const tr = (a, b) => (de ? a : b);
 const messages = {
   empty: [
-    "Keine passenden OnePlus-6-Versionen auf GitHub gefunden.",
-    "No matching OnePlus 6 releases found on GitHub.",
+    "Keine passenden Versionen für dieses Modell auf GitHub gefunden.",
+    "No matching releases for this model on GitHub.",
   ],
   selection: [
     "Bitte lade die Versionsliste erneut.",
@@ -16,8 +16,8 @@ const messages = {
     "Connect exactly one device. Check cable, USB permissions and ADB authorization.",
   ],
   model: [
-    "Die Android-Gerätekennung ist unbekannt oder widersprüchlich.",
-    "Unknown or conflicting Android identifiers.",
+    "Die Gerätekennung ist unbekannt oder widersprüchlich.",
+    "Unknown or conflicting device identifiers.",
   ],
   unavailable: [
     "Für dieses Modell ist noch keine Installation verfügbar.",
@@ -77,7 +77,7 @@ async function call(op, input) {
 }
 function render(s) {
   current = s;
-  const { mode, serial, slot } = s;
+  const { mode, slot } = s;
   document.documentElement.lang = tr("de", "en");
   for (const lang of document.querySelectorAll("header button")) {
     lang.setAttribute(
@@ -122,14 +122,14 @@ function render(s) {
     );
     line(
       tr(
-        "Im Fastboot-Modus wählst du das Modell selbst aus.",
-        "In Fastboot mode, select your model manually.",
+        "In Fastboot prüft der Installer die Produktkennung.",
+        "In Fastboot, the installer checks the product identifier.",
       ),
     );
     line(
       tr(
-        "Installation aktuell nur für OnePlus 6 (Alpha), kein 6T. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.",
-        "Installation currently limited to OnePlus 6 (alpha), excluding 6T. Back up your data externally and keep a recovery image ready.",
+        "Alpha für OnePlus 6 und Pixel 3a (kein 6T oder XL). Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.",
+        "Alpha for OnePlus 6 and Pixel 3a (no 6T or XL). Back up your data externally and keep a recovery image ready.",
       ),
       "warn",
     );
@@ -145,8 +145,12 @@ function render(s) {
     line(
       choose
         ? tr(
-            "Fastboot · " + serial + " · Prüfe das Modell am Telefon.",
-            "Fastboot · " + serial + " · Verify the physical model.",
+            "Fastboot · " +
+              s.platform.toUpperCase() +
+              " · Prüfe das Modell am Telefon.",
+            "Fastboot · " +
+              s.platform.toUpperCase() +
+              " · Verify the physical model.",
           )
         : tr(
             "Für die vorgemerkten Modelle ist noch kein Flash-Paket freigegeben.",
@@ -171,7 +175,7 @@ function render(s) {
     button(tr("Zurück", "Back"), () => render({ mode: "connect" }), "back");
   } else if (mode === "unavailable") {
     title(s.profile.name);
-    line(s.profile.codename + " · " + s.profile.platform + " · " + serial);
+    line(s.profile.codename + " · " + s.profile.platform);
     line(
       tr(
         "Für dieses Modell fehlt noch ein freigegebenes Flash-Paket mit passender Startsoftware. Das Telefon bleibt unverändert.",
@@ -180,7 +184,7 @@ function render(s) {
     );
     button(tr("Zurück", "Back"), () => render({ mode: "connect" }), "back");
   } else if (mode === "adb") {
-    title("OnePlus 6 · " + serial);
+    title(s.profile.name);
     line(
       tr(
         "Über Android erkannt. Starte ins Fastboot-Menü und klicke dort erneut auf «Gerät erkennen».",
@@ -189,24 +193,28 @@ function render(s) {
     );
     button(tr("In Fastboot starten", "Reboot to Fastboot"), () => call("adb"));
   } else if (mode === "fastboot") {
-    title("Fastboot · " + serial);
+    const name = s.profile.name;
+    title(name);
+    line(
+      s.identified
+        ? tr("Erkannt über ", "Detected via ") +
+            (s.source === "adb" ? "ADB" : "Fastboot") +
+            " · " +
+            s.profile.codename
+        : tr(
+            "Modell manuell gewählt. Prüfe das Gerät.",
+            "Model selected manually. Check your phone.",
+          ),
+    );
+    const excluded =
+      s.profile.codename === "sargo" ? "Pixel 3a XL" : "OnePlus 6T";
     line(
       tr(
-        s.identified
-          ? "ADB-Zuordnung bestätigt."
-          : "Fastboot erkennt das Modell nicht eindeutig.",
-        s.identified
-          ? "ADB identity matched."
-          : "Fastboot cannot identify the exact model.",
+        "Gib «" + name + "» ein. Das " + excluded + " wird nicht unterstützt.",
+        "Type “" + name + "”. The " + excluded + " is unsupported.",
       ),
     );
-    line(
-      tr(
-        "Prüfe das Modell am Gerät. Gib «OnePlus 6» ein. Das 6T wird nicht unterstützt.",
-        "Check the physical model. Type “OnePlus 6”. The 6T is unsupported.",
-      ),
-    );
-    const model = field("OnePlus 6");
+    const model = field(name);
     model.value = s.model ?? "";
     const boot = box(
       tr(
@@ -228,15 +236,19 @@ function render(s) {
     );
     model.oninput = () => {
       s.model = model.value;
-      next.disabled = model.value !== "OnePlus 6";
+      next.disabled = model.value !== name;
     };
     model.oninput();
   } else if (mode === "releases") {
     title(tr("Version wählen", "Select version"));
     line(
       tr(
-        "Welche Version möchtest du auf deinem OnePlus 6 installieren?",
-        "Which version would you like to install on your OnePlus 6?",
+        "Welche Version möchtest du auf dem " +
+          s.profile.name +
+          " installieren?",
+        "Which version would you like to install on your " +
+          s.profile.name +
+          "?",
       ),
     );
     const select = add("section", "select", "");
@@ -262,7 +274,7 @@ function render(s) {
       "refresh",
     );
     refresh.onclick = () =>
-      call("releases", { model: "OnePlus 6", boot: s.boot });
+      call("releases", { model: s.profile.name, boot: s.boot });
     add("section", "strong", tr("Neu in dieser Version", "What's new"));
     const notes = add("section", "div", "", "notes");
     notes.tabIndex = 0;
@@ -287,7 +299,7 @@ function render(s) {
       notes.scrollTop = 0;
     };
     select.onchange();
-    const data = { model: "OnePlus 6", boot: s.boot };
+    const data = { model: s.profile.name, boot: s.boot };
     back();
     button(tr("Weiter", "Next"), () =>
       call("prepare", { ...data, tag: select.value }),
@@ -327,7 +339,7 @@ function render(s) {
     button(tr("Erneut erkennen", "Detect again"), () => call("scan"));
   } else if (mode === "ready") {
     title(tr("Installation bestätigen", "Confirm installation"));
-    line(s.tag + " · " + serial);
+    line(s.profile.name + " · " + s.tag.replace(/^oneplus6-/, ""));
     line(
       slot
         ? "U-Boot → boot_" + slot
@@ -335,8 +347,8 @@ function render(s) {
     );
     line(
       tr(
-        "Alle Daten gehen verloren. Der Installer löscht dtbo und überschreibt userdata. Prüfe Seriennummer und Fastboot-Menü.",
-        "All data will be lost. The installer erases dtbo and overwrites userdata. Verify serial and Fastboot menu.",
+        "Alle Daten gehen verloren. Der Installer löscht dtbo und überschreibt userdata. Prüfe Modell und Fastboot-Menü.",
+        "All data will be lost. The installer erases dtbo and overwrites userdata. Verify model and Fastboot menu.",
       ),
       "warn",
     );

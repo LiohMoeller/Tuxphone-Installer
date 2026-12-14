@@ -13,10 +13,12 @@ async function run(tool, args, timeout = 15000) {
     timeout,
     windowsHide: true,
     maxBuffer: 4 * 1024 * 1024,
+  }).catch(() => {
+    throw Error(tool === "fastboot" ? "reply" : "device");
   });
   const out = (stdout + "\n" + stderr).trim();
   if (/FAILED|error:|unknown command|not found|no permissions/i.test(out))
-    throw Error(out.slice(-500));
+    throw Error(tool === "fastboot" ? "reply" : "device");
   return out;
 }
 module.exports = { paths, run };

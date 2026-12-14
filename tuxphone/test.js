@@ -7,6 +7,7 @@ const { crc32 } = require("node:zlib");
 const { EventEmitter } = require("node:events");
 function fake({
   serial = "test",
+  product = "sdm845",
   slot = "a",
   locked = false,
   fail = "",
@@ -29,6 +30,7 @@ function fake({
         "]\n[ro.product.model]: [ONEPLUS A6003]"
       );
     if (args[2] === "getvar") {
+      if (args[3] === "product") return "product: " + product;
       assert.ok(["unlocked", "current-slot"].includes(args[3]));
       return (
         args[3] +
@@ -41,10 +43,11 @@ function fake({
   });
   return { plugin, writes };
 }
-const install = (p, slot = "a") =>
+const target = require("./targets");
+const install = (p, slot = "a", code = "enchilada") =>
   p.action__install(
-    { serial: "test", slot },
-    { file: "image", loader: "uboot" },
+    { serial: "test", slot, code },
+    { file: target(code).image, loader: target(code).loader, code },
   );
 test("ADB recognizes enchilada and rejects fajita", async () => {
   assert.equal(
@@ -80,9 +83,9 @@ for (const slot of ["a", "b", null])
     const { plugin, writes } = fake({ slot });
     await install(plugin, slot);
     assert.deepEqual(writes, [
-      ...(slot ? ["flash boot_" + slot + " uboot"] : []),
+      ...(slot ? ["flash boot_" + slot + " u-boot-oneplus-enchilada.img"] : []),
       "erase dtbo",
-      "-S 100M flash userdata image",
+      "-S 100M flash userdata Tuxphone-OnePlus6.img",
       "reboot",
     ]);
   });
@@ -99,47 +102,49 @@ test("reject wrong part order and paths", () => {
   for (const val of ["../" + first, first + "\n" + first, ""])
     assert.throws(() => parts(val));
 });
-test("sparse GPT CRC and UTF-16 limit", () => {
-  const dir = fs.mkdtempSync(
-    require("node:path").join(require("node:os").tmpdir(), "gpt-"),
-  );
-  try {
-    const file = dir + "/test";
-    const b = Buffer.alloc(40 + 3 * 4096);
-    b.writeUInt32LE(0xed26ff3a);
-    b.writeUInt16LE(1, 4);
-    b.writeUInt16LE(28, 8);
-    b.writeUInt16LE(12, 10);
-    b.writeUInt32LE(4096, 12);
-    b.writeUInt32LE(3, 16);
-    b.writeUInt32LE(1, 20);
-    b.writeUInt16LE(0xcac1, 28);
-    b.writeUInt32LE(3, 32);
-    b.writeUInt32LE(12 + 3 * 4096, 36);
-    const g = b.subarray(40 + 4096, 40 + 4096 + 92),
-      table = b.subarray(40 + 8192, 40 + 8192 + 128);
-    g.write("EFI PART");
-    g.writeUInt32LE(92, 12);
-    g.writeBigUInt64LE(2n, 72);
-    g.writeUInt32LE(1, 80);
-    g.writeUInt32LE(128, 84);
-    table[0] = 1;
-    for (const n of [24, 25]) {
-      table.write("X".repeat(n), 56, "utf16le");
-      g.writeUInt32LE(crc32(table), 88);
-      g.writeUInt32LE(0, 16);
-      g.writeUInt32LE(crc32(g), 16);
-      fs.writeFileSync(file, b);
-      if (n === 24) validate(file);
-      else assert.throws(() => validate(file), /24/);
-      table[1] ^= 1;
-      fs.writeFileSync(file, b);
-      assert.throws(() => validate(file), /GPT/);
+for (const code of ["sargo", "enchilada"])
+  test(code + " sparse GPT CRC and UTF-16 limit", () => {
+    const dir = fs.mkdtempSync(
+      require("node:path").join(require("node:os").tmpdir(), "gpt-"),
+    );
+    try {
+      const file = dir + "/test";
+      const b = Buffer.alloc(40 + 3 * 4096);
+      b.writeUInt32LE(0xed26ff3a);
+      b.writeUInt16LE(1, 4);
+      b.writeUInt16LE(28, 8);
+      b.writeUInt16LE(12, 10);
+      b.writeUInt32LE(4096, 12);
+      b.writeUInt32LE(3, 16);
+      b.writeUInt32LE(1, 20);
+      b.writeUInt16LE(0xcac1, 28);
+      b.writeUInt32LE(3, 32);
+      b.writeUInt32LE(12 + 3 * 4096, 36);
+      const sector = target(code).sector,
+        g = b.subarray(40 + sector, 40 + sector + 92),
+        table = b.subarray(40 + 2 * sector, 40 + 2 * sector + 128);
+      g.write("EFI PART");
+      g.writeUInt32LE(92, 12);
+      g.writeBigUInt64LE(2n, 72);
+      g.writeUInt32LE(1, 80);
+      g.writeUInt32LE(128, 84);
+      table[0] = 1;
+      for (const n of [24, 25]) {
+        table.write("X".repeat(n), 56, "utf16le");
+        g.writeUInt32LE(crc32(table), 88);
+        g.writeUInt32LE(0, 16);
+        g.writeUInt32LE(crc32(g), 16);
+        fs.writeFileSync(file, b);
+        if (n === 24) validate(file, code);
+        else assert.throws(() => validate(file, code), /24/);
+        table[1] ^= 1;
+        fs.writeFileSync(file, b);
+        assert.throws(() => validate(file, code), /GPT/);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true });
     }
-  } finally {
-    fs.rmSync(dir, { recursive: true });
-  }
-});
+  });
 test("unlock only on a locked device with matching serial", async () => {
   const { plugin, writes } = fake({ locked: true });
   await plugin.unlock("test");
@@ -224,11 +229,11 @@ const {
   describe,
   requireInstaller,
 } = require("./profiles");
-test("only enchilada has an installation route, even on shared platforms", () => {
-  assert.equal(profiles.length, 6);
+test("only enchilada and sargo can install", () => {
+  assert.equal(profiles.length, 4);
   for (const p of profiles) {
     const profile = describe(identify(p.codename, p.models[0]));
-    if (p.codename === "enchilada") requireInstaller(profile);
+    if (["sargo", "enchilada"].includes(p.codename)) requireInstaller(profile);
     else
       assert.throws(
         () => requireInstaller({ ...profile, available: true }),
@@ -239,9 +244,6 @@ test("only enchilada has an installation route, even on shared platforms", () =>
   assert.throws(() => identify("fajita", "oneplus 6t"), /model/);
 });
 for (const [codename, model] of [
-  ["blueline", "Pixel 3"],
-  ["sargo", "Pixel 3a"],
-  ["axolotl", "SHIFT6mq"],
   ["FP5", "FP5"],
   ["otter", "SHIFTphone 8"],
 ]) {
@@ -275,3 +277,90 @@ for (const [codename, model] of [
     assert.deepEqual(calls, []);
   });
 }
+test("Fastboot identifies all four profiles and rejects unsupported devices", async () => {
+  for (const p of profiles) {
+    const r = await fake({ product: p.codename.toUpperCase() }).plugin.scan();
+    assert.deepEqual(r.profile, describe(p));
+    assert.equal(r.mode, p.installer ? "fastboot" : "unavailable");
+  }
+  for (const product of [
+    "blueline",
+    "axolotl",
+    "bonito",
+    "sdm670",
+    "fajita",
+    "OnePlus6T",
+    "sargo\nproduct: sargo",
+    "",
+  ]) {
+    const { plugin, writes } = fake({ product });
+    await assert.rejects(plugin.scan());
+    await assert.rejects(install(plugin));
+    await assert.rejects(install(plugin, "a", "sargo"));
+    assert.deepEqual(writes, []);
+  }
+});
+test("chip names alone never identify a phone", async () => {
+  for (const product of ["sdm845", "sc7280"]) {
+    const { plugin } = fake({ product });
+    const r = await plugin.scan();
+    assert.ok(!r.identified && !r.profile);
+    assert.deepEqual(
+      r.candidates,
+      profiles.filter((p) => p.platform === product).map(describe),
+    );
+    await assert.rejects(install(plugin, "a", "sargo"));
+  }
+});
+test("Pixel requires its own U-Boot and image and uses flashing unlock", async () => {
+  const locked = fake({ locked: true, product: "sargo" });
+  await locked.plugin.unlock("test", "sargo");
+  assert.deepEqual(locked.writes, ["flashing unlock"]);
+  const { plugin, writes } = fake({ product: "sargo" });
+  await assert.rejects(install(plugin));
+  await assert.rejects(
+    plugin.action__install(
+      { serial: "test", slot: "a", code: "sargo" },
+      {
+        code: "sargo",
+        file: target("sargo").image,
+        loader: target("enchilada").loader,
+      },
+    ),
+  );
+  assert.deepEqual(writes, []);
+  await install(plugin, "a", "sargo");
+  assert.deepEqual(writes, [
+    "flash boot_a u-boot-google-sargo.img",
+    "erase dtbo",
+    "-S 100M flash userdata Tuxphone-Pixel3a.img",
+    "reboot",
+  ]);
+});
+test("Pixel sees only matching release files", async () => {
+  const old = release("oneplus6-preview-88-1"),
+    r = release("oneplus6-preview-89-1");
+  const part = "Tuxphone-Pixel3a.img.xz.part-00";
+  r.assets.push(
+    ...[part, "Pixel3a-parts.txt", "Pixel3a-SHA256SUMS"].map((name) => ({
+      name,
+      state: "uploaded",
+      size: 1,
+    })),
+  );
+  const list = await releases(pages([old, r]), "sargo");
+  assert.equal(list.length, 1);
+  assert.equal(selectedTag(list, r.tag_name, "sargo"), r.tag_name);
+  assert.throws(() => selectedTag(list, r.tag_name, "enchilada"));
+  assert.deepEqual(parts(part, "sargo"), [part]);
+  assert.throws(() => parts(part));
+  assert.throws(() => parts("Tuxphone-OnePlus6.img.xz.part-00", "sargo"));
+});
+test("ADB model persists across Fastboot and conflicting products stop the scan", async () => {
+  const { plugin } = fake({ model: "OnePlus6" });
+  assert.equal((await plugin.scan()).profile.codename, "enchilada");
+  plugin.run = fake().plugin.run;
+  assert.equal((await plugin.scan()).source, "adb");
+  plugin.run = fake({ product: "sargo" }).plugin.run;
+  await assert.rejects(plugin.scan(), /model/);
+});

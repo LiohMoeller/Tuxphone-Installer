@@ -10,23 +10,11 @@ const profiles = [
     installer: "enchilada",
   },
   {
-    name: "Google Pixel 3",
-    codename: "blueline",
-    platform: "sdm845",
-    models: ["pixel 3", "google pixel 3", "blueline"],
-  },
-  {
     name: "Google Pixel 3a",
     codename: "sargo",
+    installer: "sargo",
     platform: "sdm670",
     models: ["pixel 3a", "google pixel 3a", "sargo"],
-  },
-  {
-    name: "SHIFT6mq",
-    codename: "axolotl",
-    platform: "sdm845",
-    devices: ["axolotl", "shift6mq"],
-    models: ["shift6mq", "shift 6mq", "axolotl"],
   },
   {
     name: "Fairphone 5",
@@ -55,11 +43,37 @@ function describe(p) {
     name: p.name,
     codename: p.codename,
     platform: p.platform,
-    available: p.installer === "enchilada" && p.codename === "enchilada",
+    available:
+      p.installer === p.codename && ["enchilada", "sargo"].includes(p.codename),
   };
 }
 function requireInstaller(profile) {
-  if (profile?.codename !== op6.codename || profile?.available !== true)
+  if (
+    profile?.available !== true ||
+    !profiles.some(
+      (p) =>
+        p.installer === profile.codename &&
+        p.name === profile.name &&
+        p.platform === profile.platform,
+    )
+  )
     throw Error("unavailable");
 }
-module.exports = { profiles, identify, describe, requireInstaller };
+function matchProduct(product) {
+  const exact = profiles.filter((p) =>
+    [p.codename, ...(p.devices || []), ...p.models].includes(product),
+  );
+  if (exact.length === 1) return { profile: describe(exact[0]) };
+  const candidates = profiles
+    .filter((p) => p.platform === product)
+    .map(describe);
+  if (!candidates.length) throw Error("model");
+  return { candidates, platform: product };
+}
+module.exports = {
+  matchProduct,
+  profiles,
+  identify,
+  describe,
+  requireInstaller,
+};

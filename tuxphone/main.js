@@ -27,12 +27,12 @@ async function action(op, input = {}) {
   if (op === "scan") {
     await cleanup();
     selected = null;
-    selected = await plugin.detect();
+    selected = await plugin.scan();
     if (selected.mode === "fastboot" && !selected.identified)
       return {
         mode: "choose",
-        serial: selected.serial,
-        profiles: profiles.map(describe),
+        platform: selected.platform,
+        profiles: selected.candidates,
       };
     return selected;
   }
@@ -42,14 +42,17 @@ async function action(op, input = {}) {
     !selected.identified &&
     !selected.profile
   ) {
-    const candidate = profiles.find((p) => p.codename === input.codename);
+    const candidate = selected.candidates.find(
+      (p) => p.codename === input.codename,
+    );
     if (!candidate) throw Error("model");
     await plugin.same(selected.serial);
-    selected.profile = describe(candidate);
+    selected.profile = candidate;
     if (!selected.profile.available) selected.mode = "unavailable";
     return selected;
   }
   requireInstaller(selected?.profile);
+  const { name, codename: code } = selected.profile;
   if (op === "adb" && selected?.mode === "adb") {
     await plugin.reboot(selected.serial);
     selected = null;
@@ -69,29 +72,31 @@ async function action(op, input = {}) {
       buttons: de
         ? ["Abbrechen", "Entsperren und Daten löschen"]
         : ["Cancel", "Unlock and erase data"],
-      message: "OnePlus 6 · " + selected.serial,
+      message: name + " · " + code,
       detail: de
         ? "Die Entsperrung löscht alle Daten. Bestätige anschliessend am Telefon."
         : "Unlocking erases all data. Confirm on the phone afterwards.",
     });
     if (answer.response !== 1)
       return { mode: "locked", serial: selected.serial };
-    await plugin.unlock(selected.serial);
+    await plugin.unlock(selected.serial, code);
     selected = null;
     return { mode: "unlocked" };
   }
   if (
     op === "releases" &&
     selected?.mode === "fastboot" &&
-    input.model === "OnePlus 6" &&
+    input.model === name &&
     typeof input.boot === "boolean"
   ) {
     await cleanup();
     await plugin.same(selected.serial);
-    selected.releases = await images.releases();
+    await plugin.checkProduct(selected.serial, code);
+    selected.releases = await images.releases(undefined, code);
     return {
       mode: "releases",
       serial: selected.serial,
+      profile: selected.profile,
       versions: selected.releases,
       boot: input.boot,
     };
@@ -99,24 +104,28 @@ async function action(op, input = {}) {
   if (
     op === "prepare" &&
     selected?.mode === "fastboot" &&
-    input.model === "OnePlus 6" &&
+    input.model === name &&
     typeof input.boot === "boolean"
   ) {
     await cleanup();
-    const tag = images.selectedTag(selected.releases, input.tag);
-    const state = await plugin.inspect(selected.serial, input.boot);
+    const tag = images.selectedTag(selected.releases, input.tag, code);
+    const state = await plugin.inspect(selected.serial, input.boot, code);
     if (state.locked) {
       selected.locked = true;
       return { mode: "locked", serial: selected.serial };
     }
 
     dir = await fs.mkdtemp(path.join(app.getPath("temp"), "tuxphone-"));
-    const files = await images.prepare(dir, tag, input.boot, (...args) =>
-      events.emit("step", ...args),
+    const files = await images.prepare(
+      dir,
+      tag,
+      input.boot,
+      (...args) => events.emit("step", ...args),
+      code,
     );
     await plugin.same(state.serial);
     plan = { state, files, tag };
-    return { mode: "ready", ...state, tag };
+    return { mode: "ready", profile: selected.profile, ...state, tag };
   }
   if (
     op === "install" &&
@@ -133,7 +142,7 @@ async function action(op, input = {}) {
       buttons: de
         ? ["Abbrechen", "Alle Daten löschen und installieren"]
         : ["Cancel", "Erase all data and install"],
-      message: "OnePlus 6 · " + state.serial + " · " + tag,
+      message: name + " · " + code + " · " + tag.replace(/^oneplus6-/, ""),
       detail:
         (de
           ? "Alle Daten gehen verloren. Nur bei sichtbarem Fastboot-Menü fortfahren."
@@ -142,7 +151,8 @@ async function action(op, input = {}) {
         (state.slot ? "U-Boot → boot_" + state.slot + "\n" : "") +
         "dtbo · userdata",
     });
-    if (answer.response !== 1) return { mode: "ready", ...state, tag };
+    if (answer.response !== 1)
+      return { mode: "ready", profile: selected.profile, ...state, tag };
 
     plan = null;
     await plugin.action__install(state, files);
@@ -190,7 +200,11 @@ else
       last = -1;
       const id = powerSaveBlocker.start("prevent-app-suspension");
       try {
-        return await action(op, input);
+        const { serial, releases, candidates, ...view } = await action(
+          op,
+          input,
+        );
+        return view;
       } catch (err) {
         selected = null;
         await cleanup().catch(() => {});
