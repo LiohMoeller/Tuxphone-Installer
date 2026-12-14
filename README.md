@@ -2,6 +2,8 @@
 
 **Alpha · OnePlus 6 (enchilada) and Google Pixel 3a (sargo) · No hardware validation yet.** Installing or unlocking wipes all user data. A failed flash can leave the device unbootable. Back up externally and have a recovery image available.
 
+[Aktueller Installer / Latest installer](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest) · Linux (AppImage, DEB), Windows (EXE), Intel macOS (ZIP)
+
 ![TuxPhone Installer in German](tuxphone/preview.png)
 
 Space wallpaper · [Image credits and licence](tuxphone/CREDITS)
@@ -36,7 +38,7 @@ Connect one device over authorized USB debugging or enter Fastboot directly. Che
 
 ## Development
 
-Use Node.js 24 and npm on x86-64. Run `npm ci`, `npm test`, then `npm start`. Run `npm run dist` for local packages. [CI builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) target AppImage, DEB, Windows NSIS and Intel macOS DMG. Unsigned development builds only. No automatic publication.
+Use Node.js 24 and npm on x86-64. Run `npm ci`, `npm test`, then `npm start`. Run `npm run dist` for local packages. [CI builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) target AppImage, DEB, Windows NSIS and Intel macOS ZIP. Packages are unsigned. To publish, update the package version and lockfile, add release notes in releases/vVERSION.md and use the exact commit message `Release vVERSION` on master or select Publish when running the workflow on master. Normal pushes only build artifacts.
 
 This GPL-3.0-or-later fork uses the [UBports Installer](https://github.com/ubports/ubports-installer) plugin base, Electron packaging and UBports Android binaries. The dedicated wizard and device plugin live in tuxphone/. The original Ubuntu Touch interface and other upstream plugins remain in the source tree and are excluded from the application. Additional devices need their own reviewed flashing procedure and hardware tests.
 

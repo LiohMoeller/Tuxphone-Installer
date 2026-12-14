@@ -4,6 +4,11 @@ on:
     branches: [master]
     paths-ignore: [".github/startup.cjs", ".github/workflows/startup.yml", "README.md"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the package.json version as Latest
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -11,10 +16,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - {os: ubuntu-latest, platform: Linux}
+          - {os: windows-latest, platform: Windows}
+          - {os: ubuntu-latest, platform: macOS}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -22,13 +32,75 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run dist
+      - if: matrix.platform != 'macOS'
+        run: npm run dist
+      - if: matrix.platform == 'macOS'
+        name: Package unsigned Intel Mac app
+        run: |
+          chmod +x node_modules/7zip-bin/mac/x64/7za node_modules/android-tools-bin/dist/darwin/x86/{adb,fastboot}
+          npm run dist -- --mac zip --x64
+          tools="dist/mac/TuxPhone Installer.app/Contents/Resources/app.asar.unpacked/node_modules"
+          test -x "$tools/7zip-bin/mac/x64/7za"
+          test -x "$tools/android-tools-bin/dist/darwin/x86/adb"
+          test -x "$tools/android-tools-bin/dist/darwin/x86/fastboot"
+          unzip -tq dist/*.zip
+      - if: matrix.platform == 'Linux'
+        name: Verify packaged wizard
+        run: |
+          xvfb-run -a bash -eu -c '
+            dist/linux-unpacked/tuxphone-installer --no-sandbox --disable-gpu --remote-debugging-port=9222 &
+            pid=$!
+            trap "kill $pid || true" EXIT
+            node .github/startup.cjs
+          '
       - uses: actions/upload-artifact@v4
         with:
-          name: TuxPhone-Installer-${{ runner.os }}-x64
+          name: TuxPhone-Installer-${{ matrix.platform }}-x64
           if-no-files-found: error
+          compression-level: 0
           path: |
             dist/*.AppImage
             dist/*.deb
-            dist/*.dmg
+            dist/*.zip
             dist/*.exe
+  release:
+    needs: build
+    if: >-
+      github.repository == 'LiohMoeller/Tuxphone-Installer' &&
+      github.ref == 'refs/heads/master' &&
+      (inputs.publish || startsWith(github.event.head_commit.message, 'Release v'))
+    runs-on: ubuntu-latest
+    concurrency: installer-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: TuxPhone-Installer-*-x64
+          path: packages
+          merge-multiple: true
+      - name: Publish all four downloads together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          tag="v$version"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$MESSAGE" = "Release $tag"
+          fi
+          test -s "releases/$tag.md"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          mkdir assets
+          mv packages/*.AppImage assets/TuxPhone-Installer-x86_64.AppImage
+          mv packages/*.deb assets/tuxphone-installer_amd64.deb
+          mv packages/*.exe assets/TuxPhone-Installer-Windows-x64.exe
+          mv packages/*.zip assets/TuxPhone-Installer-macOS-x64.zip
+          (cd assets && sha256sum * > SHA256SUMS)
+          gh release create "$tag" assets/* --target "$GITHUB_SHA" --draft \
+            --title "TuxPhone Installer $version" --notes-file "releases/$tag.md"
+          gh release edit "$tag" --draft=false --latest
