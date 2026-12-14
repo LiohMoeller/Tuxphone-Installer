@@ -40,8 +40,22 @@ async function main() {
   assert.ok(["Telefon verbinden", "Connect your phone"].includes(first));
   assert.equal(await evaluate("typeof window.require"), "undefined");
   assert.equal(await evaluate("typeof window.installer.call"), "function");
-  await evaluate("document.querySelector('header button[aria-pressed=false]').click()");
-  assert.notEqual(await evaluate(heading), first);
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelector('#language').options, o => o.value)"),
+    ["de", "en"],
+  );
+  for (const [language, expected] of [
+    ["de", "Telefon verbinden"],
+    ["en", "Connect your phone"],
+  ]) {
+    await evaluate(`(() => {
+      const select = document.querySelector('#language');
+      select.value = ${JSON.stringify(language)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await evaluate(heading), expected);
+    assert.equal(await evaluate("document.documentElement.lang"), language);
+  }
   const result = await evaluate("window.installer.call('scan')");
   assert.equal(result.mode, "error");
   assert.equal(result.reason, "device");
