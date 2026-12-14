@@ -49,7 +49,7 @@ async function main() {
   console.log("Packaged wizard, translations, IPC and no-device guard passed");
 }
 setTimeout(() => process.exit(1), 60000).unref();
-main().catch((e) => {
+main().then(() => process.exit(0)).catch((e) => {
   console.error(e);
   process.exit(1);
 });
