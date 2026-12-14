@@ -116,3 +116,9 @@ used to suggest endorsement. This set uses none of them.
 The procedural parts (stars, glows, band, orbits, belt) are original work
 drawn by build_solar_system.py for this set; they contain no third-party
 art.
+
+Installer icon (tuxphone/icons): generated adaptation based on the KDE
+Breeze smartphone icon and a Crystal Tux illustration.
+https://github.com/KDE/breeze-icons/blob/master/icons/devices/64/smartphone.svg
+https://sempreupdate.com.br/o-mascote-do-linux-tux/
+Original Linux Tux by Larry Ewing, created with GIMP.
