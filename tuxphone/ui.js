@@ -404,6 +404,7 @@ function render(s) {
         "Fastboot confirmed the write. The phone may reboot again during first startup. Wait for setup to appear.",
       ),
     );
+    button(tr("Beenden", "Quit"), () => window.close());
   } else {
     title(tr("Vorgang gestoppt", "Operation stopped"));
     if (s.partial)
