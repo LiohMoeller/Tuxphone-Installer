@@ -34,8 +34,8 @@ const messages = {
   ],
   download: ["System herunterladen", "Downloading system"],
   extract: [
-    "Image entpacken und GPT prüfen",
-    "Extracting image and checking GPT",
+    "Image entpacken",
+    "Extracting image",
   ],
   loader: ["U-Boot laden und prüfen", "Downloading and verifying U-Boot"],
   boot: ["U-Boot schreiben", "Writing U-Boot"],
@@ -81,7 +81,11 @@ async function call(op, input) {
 }
 function render(s) {
   current = s;
-  const { mode, slot } = s;
+  const { mode } = s;
+  if (mode !== "error" && mode !== "done") {
+    logResize.disconnect();
+    logBox = null;
+  }
   document.documentElement.lang = tr("de", "en");
   for (const lang of document.querySelectorAll("header button")) {
     lang.setAttribute(
@@ -345,14 +349,9 @@ function render(s) {
     title(tr("Installation bestätigen", "Confirm installation"));
     line(s.profile.name + " · " + s.tag.replace(/^oneplus6-/, ""));
     line(
-      slot
-        ? "U-Boot → boot_" + slot
-        : tr("U-Boot bleibt erhalten", "Keep existing U-Boot"),
-    );
-    line(
       tr(
-        "Alle Daten gehen verloren. Der Installer löscht dtbo und überschreibt userdata. Prüfe Modell und Fastboot-Menü.",
-        "All data will be lost. The installer erases dtbo and overwrites userdata. Verify model and Fastboot menu.",
+        "Alle Daten auf dem Telefon werden gelöscht. Prüfe das Modell und das Fastboot-Menü.",
+        "All data on the phone will be erased. Check the model and the Fastboot menu.",
       ),
       "warn",
     );
@@ -420,6 +419,7 @@ function render(s) {
     );
     button(tr("Erneut erkennen", "Detect again"), () => call("scan"));
   }
+  if (logBox) attachLog(mode === "error" || !logBox.hidden);
 }
 for (const lang of document.querySelectorAll("header button")) {
   lang.onclick = () => {
@@ -428,7 +428,46 @@ for (const lang of document.querySelectorAll("header button")) {
     render(current);
   };
 }
+function attachLog(open) {
+  const toggle = add("section", "button", "", "log-toggle");
+  toggle.setAttribute("aria-controls", "flash-output");
+  $("section").append(logBox);
+  function expand(show) {
+    toggle.setAttribute("aria-expanded", String(show));
+    toggle.textContent = show ? tr("Details ausblenden", "Hide details") : tr("Details anzeigen", "Show details");
+    logBox.hidden = !show;
+    if (show) logBox.scrollTop = logBox.scrollHeight;
+  }
+  toggle.onclick = () => expand(logBox.hidden);
+  expand(open);
+}
+let logBox = null;
+let logHeight = 0;
+const logResize = new ResizeObserver(() => {
+  if (!logBox) return;
+  if (logBox.scrollHeight - logBox.scrollTop - logHeight < 4)
+    logBox.scrollTop = logBox.scrollHeight;
+  logHeight = logBox.clientHeight;
+});
+window.installer.output((text) => {
+  if (!logBox) return;
+  const follow = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 4;
+  logBox.append(document.createTextNode(text + "\n"));
+  if (logBox.childNodes.length > 1000) logBox.firstChild.remove();
+  if (follow) logBox.scrollTop = logBox.scrollHeight;
+});
 window.installer.progress((key, n) => {
+  if (key === "system" && !logBox) {
+    logBox = document.createElement("pre");
+    logBox.id = "flash-output";
+    logBox.className = "flash-log";
+    attachLog(false);
+    logHeight = logBox.clientHeight;
+    logResize.observe(logBox);
+    logBox.tabIndex = 0;
+    logBox.setAttribute("role", "log");
+    logBox.setAttribute("aria-label", tr("Installationsprotokoll", "Installation log"));
+  }
   $("h1").textContent = tr(...messages[key]);
   $("progress").value = n;
 });

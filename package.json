@@ -1,7 +1,7 @@
 {
   "name": "tuxphone-installer",
   "desktopName": "tuxphone-installer.desktop",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "description": "Experimental graphical installer for TuxPhone on OnePlus 6 and Google Pixel 3a",
   "homepage": "https://github.com/LiohMoeller/Tuxphone-Installer",
   "author": "Lioh Moeller",

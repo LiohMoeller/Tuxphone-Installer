@@ -8,12 +8,19 @@ const paths = {
 };
 for (const k in paths)
   paths[k] = paths[k].replace(/app\.asar([\\/])/, "app.asar.unpacked$1");
-async function run(tool, args, timeout = 15000) {
-  const { stdout, stderr } = await promisify(execFile)(paths[tool], args, {
+async function run(tool, args, timeout = 15000, onLine) {
+  const result = promisify(execFile)(paths[tool], args, {
     timeout,
     windowsHide: true,
     maxBuffer: 4 * 1024 * 1024,
-  }).catch(() => {
+  });
+  if (onLine) {
+    const { createInterface } = require("node:readline");
+    for (const input of [result.child.stdout, result.child.stderr]) {
+      if (input) createInterface({ input, crlfDelay: Infinity }).on("line", onLine);
+    }
+  }
+  const { stdout, stderr } = await result.catch(() => {
     throw Error(tool === "fastboot" ? "reply" : "device");
   });
   const out = (stdout + "\n" + stderr).trim();

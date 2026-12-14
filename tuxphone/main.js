@@ -148,14 +148,10 @@ async function action(op, input = {}) {
       buttons: de
         ? ["Abbrechen", "Alle Daten löschen und installieren"]
         : ["Cancel", "Erase all data and install"],
-      message: name + " · " + code + " · " + tag.replace(/^oneplus6-/, ""),
-      detail:
-        (de
-          ? "Alle Daten gehen verloren. Nur bei sichtbarem Fastboot-Menü fortfahren."
-          : "All data will be lost. Continue only with the Fastboot menu visible.") +
-        "\n" +
-        (state.slot ? "U-Boot → boot_" + state.slot + "\n" : "") +
-        "dtbo · userdata",
+      message: name + " · " + tag.replace(/^oneplus6-preview-/, "Preview ").replace(/^oneplus6-stable-/, "Stable "),
+      detail: de
+        ? "Alle Daten auf dem Telefon werden gelöscht. Fahre nur fort, wenn das Fastboot-Menü auf dem Telefon sichtbar ist."
+        : "All data on the phone will be erased. Continue only if the Fastboot menu is visible on the phone.",
     });
     if (answer.response !== 1)
       return { mode: "ready", profile: selected.profile, ...state, tag };
@@ -216,6 +212,9 @@ else
         });
     });
     win.on("closed", () => cleanup().finally(() => app.quit()));
+    events.on("output", (line) => {
+      if (!win.isDestroyed()) win.webContents.send("flash-output", line);
+    });
     let last = -1;
     events.on("step", (key, n) => {
       if (n !== last) {

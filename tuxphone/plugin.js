@@ -171,7 +171,11 @@ class TuxPhone extends Plugin {
     const write = async (step, percent, ...args) => {
       this.event.emit("step", step, percent);
       await this.same(serial);
-      const out = await this.run("fastboot", ["-s", serial, ...args], 0);
+      const report = step === "system" ? (line) => {
+        const text = line.replaceAll(images.file, path.basename(images.file)).replaceAll(serial, "***");
+        this.event.emit("output", text);
+      } : undefined;
+      const out = await this.run("fastboot", ["-s", serial, ...args], 0, report);
       ensure(!/FAILED|error:/i.test(out) && /\bOKAY\b/.test(out), "reply");
     };
     if (slot) await write("boot", 82, "flash", "boot_" + slot, images.loader);

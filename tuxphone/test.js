@@ -556,3 +556,15 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   assert.equal(closed, true);
   assert.deepEqual(fs.readdirSync(root), []);
 });
+test("stream both output channels and preserve the command result", async (t) => {
+  const { paths, run } = require("./tools");
+  const previous = paths.fastboot;
+  t.after(() => { paths.fastboot = previous });
+  paths.fastboot = process.execPath;
+  const lines = [];
+  const out = await run("fastboot", ["-e", "console.log('sending'); console.error('OKAY')"], 10000, line => lines.push(line));
+  assert.deepEqual(lines.sort(), ["OKAY", "sending"]);
+  assert.match(out,/OKAY/);
+  await assert.rejects(run("fastboot",["-e","console.error('FAILED')"],10000,line=>lines.push(line)),/reply/);
+  assert.equal(lines.at(-1),"FAILED");
+});
