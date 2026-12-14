@@ -2,7 +2,7 @@ name: TuxPhone Desktop
 on:
   push:
     branches: [master]
-    paths-ignore: [".github/startup.cjs", ".github/workflows/startup.yml", "README.md"]
+    paths-ignore: [".github/workflows/startup.yml", "README.md"]
   workflow_dispatch:
     inputs:
       publish:
