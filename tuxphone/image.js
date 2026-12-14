@@ -69,22 +69,63 @@ function validate(file) {
     fs.closeSync(fd);
   }
 }
-async function get(url) {
+async function get(url, timeout = 3600000) {
   const r = await fetch(url, {
-    signal: AbortSignal.timeout(3600000),
+    signal: AbortSignal.timeout(timeout),
     headers: { "User-Agent": "TuxPhone-Installer" },
   });
   if (!r.ok || !r.url.startsWith("https://"))
     throw Error("Download HTTP " + r.status);
   return r;
 }
-async function latest() {
-  const r = await (
-    await get("https://api.github.com/repos/" + repository + "/releases/latest")
-  ).json();
-  if (r.draft || r.prerelease || !/^oneplus6-preview-\d+-\d+$/.test(r.tag_name))
-    throw Error("No OnePlus 6 preview");
-  return r.tag_name;
+const compatibleTag = /^oneplus6-(preview|stable)-\d+-\d+$/;
+async function releases(request = get) {
+  const available = new Map();
+  for (let page = 1; ; page++) {
+    const response = await request(
+      "https://api.github.com/repos/" +
+        repository +
+        "/releases?per_page=100&page=" +
+        page,
+      20000,
+    );
+    const rows = await response.json();
+    for (const r of rows) {
+      const tag = r.tag_name;
+      const published = Date.parse(r.published_at);
+      if (
+        r.draft ||
+        r.prerelease ||
+        !compatibleTag.test(tag) ||
+        !Number.isFinite(published)
+      )
+        continue;
+      const assets = new Set(
+        (r.assets ?? [])
+          .filter((a) => a.state === "uploaded" && a.size > 0)
+          .map((a) => a.name),
+      );
+      if (
+        !["parts.txt", "SHA256SUMS", image + ".xz.part-00"].every((name) =>
+          assets.has(name),
+        )
+      )
+        continue;
+      available.set(tag, { tag, published, notes: r.body?.trim() || "" });
+    }
+    if (!response.headers.get("link")?.includes('rel="next"')) break;
+  }
+  if (!available.size) throw Error("empty");
+  return [...available.values()].sort(
+    (a, b) =>
+      b.published - a.published ||
+      b.tag.localeCompare(a.tag, "en", { numeric: true }),
+  );
+}
+function selectedTag(list, tag) {
+  if (!compatibleTag.test(tag) || !list?.some((r) => r.tag === tag))
+    throw Error("selection");
+  return tag;
 }
 function parts(s) {
   const list = s.trim().split(/\r?\n/);
@@ -169,4 +210,4 @@ async function extract(source, target, entries) {
     throw e;
   }
 }
-module.exports = { validate, latest, prepare, parts, extract };
+module.exports = { validate, releases, selectedTag, prepare, parts, extract };

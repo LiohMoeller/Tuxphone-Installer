@@ -10,14 +10,14 @@ Dieser grafische Installer für [TuxPhone](https://github.com/LiohMoeller/Tuxpho
 
 1. Schliesse genau ein Telefon an. Mit USB-Debugging erkennt der Installer Modell und Seriennummer per ADB. Bestätige den Zugriff am Telefon. Alternativ starte direkt in Fastboot (Lauter und Ein/Aus). Prüfe das tatsächliche Modell selbst, da Fastboot es nicht eindeutig meldet.
 2. Vergleiche die Seriennummer, bestätige das Modell und lass U-Boot bei der Erstinstallation ausgewählt. Bei gesperrtem Bootloader ist eine separate Bestätigung nötig. Aktiviere vorher die OEM-Entsperrung in Android.
-3. «Preview vorbereiten» lädt das aktuelle Image und prüft es. Plane mindestens 7 GB freien temporären Speicher für die aktuelle Preview ein. Bei entsperrtem Bootloader kannst du bis zur Zusammenfassung testen und dort abbrechen, ohne aufs Telefon zu schreiben.
+3. «Version wählen» zeigt die passenden GitHub-Releases mit Datum und Versionshinweisen. Die zuletzt veröffentlichte Version ist vorausgewählt. «Aktualisieren» lädt die Liste neu und markiert wieder die neueste Version. Mit «Vorbereiten» lädst und prüfst du das ausgewählte Image. Plane mindestens 7 GB freien temporären Speicher für die aktuelle Preview ein. Bei entsperrtem Bootloader kannst du bis zur Zusammenfassung testen und dort abbrechen, ohne aufs Telefon zu schreiben.
 4. Prüfe den Zielslot am Gerät. Nur bei vollständigem Fastboot-Menü fortfahren. Erst nach FLASH und der letzten Rückfrage beginnt die Installation. Das Kabel bis zum Neustart angeschlossen lassen.
 
 Linux benötigt USB-Zugriffsrechte für ADB und Fastboot (z. B. android-sdk-platform-tools-common auf Debian/Ubuntu). Starte die Anwendung als normaler Benutzer. Windows kann einen passenden USB-Treiber benötigen. Bei unklaren Fastboot-Antworten abbrechen und USB-Verbindung sowie Energiespareinstellungen prüfen.
 
 ## English
 
-Connect one device over authorized USB debugging or enter Fastboot directly. Check the physical model and serial. Fastboot alone cannot distinguish this model. Keep U-Boot selected for a first installation. Unlocking requires OEM unlocking in Android and a separate destructive confirmation. Prepare the latest preview with at least 7 GB of temporary space. On an unlocked phone you can stop at the summary without writing. Verify the slot and the full Fastboot menu before confirming FLASH and the final native dialog. Keep USB connected until reboot. Linux requires USB permissions for both modes. Windows may need a USB driver.
+Connect one device over authorized USB debugging or enter Fastboot directly. Check the physical model and serial. Fastboot alone cannot distinguish this model. Keep U-Boot selected for a first installation. Unlocking requires OEM unlocking in Android and a separate destructive confirmation. Select a GitHub release by date and review its notes. The newest compatible release is selected each time the list loads or refreshes. Prepare the selected version with at least 7 GB of temporary space. On an unlocked phone you can stop at the summary without writing. Verify the slot and the full Fastboot menu before confirming FLASH and the final native dialog. Keep USB connected until reboot. Linux requires USB permissions for both modes. Windows may need a USB driver.
 
 ## Development
 

@@ -14,34 +14,31 @@ function fake({
   list,
 } = {}) {
   const writes = [];
-  const plugin = new TuxPhone(
-    new EventEmitter(),
-    async (tool, args) => {
-      if (args[0] === "devices")
-        return tool === "adb"
-          ? model
-            ? "test device"
-            : ""
-          : (list ?? (model ? "" : serial + " fastboot"));
-      assert.deepEqual(args.slice(0, 2), ["-s", "test"]);
-      if (tool === "adb")
-        return (
-          "[ro.product.device]: [" +
-          model +
-          "]\n[ro.product.model]: [ONEPLUS A6003]"
-        );
-      if (args[2] === "getvar") {
-        assert.ok(["unlocked", "current-slot"].includes(args[3]));
-        return (
-          args[3] +
-          ": " +
-          (args[3] === "unlocked" ? (locked ? "no" : "yes") : slot)
-        );
-      }
-      writes.push(args.slice(2).join(" "));
-      return fail && writes.at(-1).includes(fail) ? "FAILED" : "OKAY";
-    },
-  );
+  const plugin = new TuxPhone(new EventEmitter(), async (tool, args) => {
+    if (args[0] === "devices")
+      return tool === "adb"
+        ? model
+          ? "test device"
+          : ""
+        : (list ?? (model ? "" : serial + " fastboot"));
+    assert.deepEqual(args.slice(0, 2), ["-s", "test"]);
+    if (tool === "adb")
+      return (
+        "[ro.product.device]: [" +
+        model +
+        "]\n[ro.product.model]: [ONEPLUS A6003]"
+      );
+    if (args[2] === "getvar") {
+      assert.ok(["unlocked", "current-slot"].includes(args[3]));
+      return (
+        args[3] +
+        ": " +
+        (args[3] === "unlocked" ? (locked ? "no" : "yes") : slot)
+      );
+    }
+    writes.push(args.slice(2).join(" "));
+    return fail && writes.at(-1).includes(fail) ? "FAILED" : "OKAY";
+  });
   return { plugin, writes };
 }
 const install = (p, slot = "a") =>
@@ -150,19 +147,74 @@ test("unlock only on a locked device with matching serial", async () => {
   await assert.rejects(fake().plugin.unlock("test"));
   await assert.rejects(plugin.unlock("other"));
 });
-test("wait for each Fastboot reply without fixed delays", {timeout: 2000}, async () => {
-  const {plugin, writes} = fake();
-  const run = plugin.run;
-  let pending = false;
-  plugin.run = async (...args) => {
-    assert.equal(pending, false, "overlapping commands");
-    pending = true;
-    await new Promise(resolve => setImmediate(resolve));
-    const out = await run(...args);
-    pending = false;
-    return out;
+test(
+  "wait for each Fastboot reply without fixed delays",
+  { timeout: 2000 },
+  async () => {
+    const { plugin, writes } = fake();
+    const run = plugin.run;
+    let pending = false;
+    plugin.run = async (...args) => {
+      assert.equal(pending, false, "overlapping commands");
+      pending = true;
+      await new Promise((resolve) => setImmediate(resolve));
+      const out = await run(...args);
+      pending = false;
+      return out;
+    };
+    await install(plugin);
+    assert.equal(pending, false);
+    assert.equal(writes.at(-1), "reboot");
+  },
+);
+const { releases, selectedTag } = require("./image");
+function release(tag_name, day = 1) {
+  return {
+    tag_name,
+    published_at: new Date(2026, 11, day).toISOString(),
+    body: "Changes",
+    assets: ["SHA256SUMS", "parts.txt", "Tuxphone-OnePlus6.img.xz.part-00"].map(
+      (name) => ({ name, state: "uploaded", size: 1 }),
+    ),
   };
-  await install(plugin);
-  assert.equal(pending, false);
-  assert.equal(writes.at(-1), "reboot");
+}
+function pages(...data) {
+  return async (url) => {
+    const i = Number(new URL(url).searchParams.get("page")) - 1;
+    return {
+      json: async () => data[i],
+      headers: new Headers(
+        i + 1 < data.length ? { link: '<next>; rel="next"' } : {},
+      ),
+    };
+  };
+}
+test("newest publication first across pages; preserve explicit selection", async () => {
+  const old = "oneplus6-preview-90-1",
+    latest = "oneplus6-preview-85-2";
+  const list = await releases(
+    pages([release(old)], [release(latest, 3), release(old)]),
+  );
+  assert.deepEqual(
+    list.map((r) => r.tag),
+    [latest, old],
+  );
+  assert.equal(selectedTag(list, old), old);
+  assert.throws(() => selectedTag(list, "oneplus6-preview-1-1"), /selection/);
+  assert.throws(() => selectedTag(list, "../other"), /selection/);
+});
+test("exclude incomplete images, drafts, prereleases, other models and OTA", async () => {
+  const r = release("oneplus6-preview-91-1");
+  await assert.rejects(
+    releases(
+      pages([
+        release("ota-plasma-sdm845"),
+        release("oneplus6t-preview-91-1"),
+        { ...r, draft: true },
+        { ...r, prerelease: true },
+        { ...r, assets: r.assets.slice(1) },
+      ]),
+    ),
+    /empty/,
+  );
 });

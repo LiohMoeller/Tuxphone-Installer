@@ -58,18 +58,35 @@ async function action(op, input = {}) {
     return { mode: "unlocked" };
   }
   if (
+    op === "releases" &&
+    selected?.mode === "fastboot" &&
+    input.model === "OnePlus 6" &&
+    typeof input.boot === "boolean"
+  ) {
+    await cleanup();
+    await plugin.same(selected.serial);
+    selected.releases = await images.releases();
+    return {
+      mode: "releases",
+      serial: selected.serial,
+      versions: selected.releases,
+      boot: input.boot,
+    };
+  }
+  if (
     op === "prepare" &&
     selected?.mode === "fastboot" &&
     input.model === "OnePlus 6" &&
     typeof input.boot === "boolean"
   ) {
     await cleanup();
+    const tag = images.selectedTag(selected.releases, input.tag);
     const state = await plugin.inspect(selected.serial, input.boot);
     if (state.locked) {
       selected.locked = true;
       return { mode: "locked", serial: selected.serial };
     }
-    const tag = await images.latest();
+
     dir = await fs.mkdtemp(path.join(app.getPath("temp"), "tuxphone-"));
     const files = await images.prepare(dir, tag, input.boot, (...args) =>
       events.emit("step", ...args),

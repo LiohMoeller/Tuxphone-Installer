@@ -3,6 +3,14 @@ let de = navigator.language.startsWith("de"),
   current = { mode: "connect" };
 const tr = (a, b) => (de ? a : b);
 const messages = {
+  empty: [
+    "Keine passenden OnePlus-6-Versionen auf GitHub gefunden.",
+    "No matching OnePlus 6 releases found on GitHub.",
+  ],
+  selection: [
+    "Bitte lade die Versionsliste erneut.",
+    "Reload the list of versions.",
+  ],
   device: [
     "Verbinde genau ein Gerät. Prüfe das USB-Kabel, die USB-Berechtigungen und gegebenenfalls die ADB-Freigabe.",
     "Connect exactly one device. Check cable, USB permissions and ADB authorization.",
@@ -75,7 +83,10 @@ function render(s) {
       ? 3
       : mode === "ready" || s.op === "install"
         ? 2
-        : mode === "fastboot" || s.op === "prepare"
+        : mode === "fastboot" ||
+            mode === "releases" ||
+            s.op === "releases" ||
+            s.op === "prepare"
           ? 1
           : 0;
   tr(
@@ -151,11 +162,67 @@ function render(s) {
       ),
     );
     back();
-    const next = button(tr("Preview vorbereiten", "Prepare preview"), () =>
-      call("prepare", { model: model.value, boot: boot.checked }),
+    const next = button(tr("Version wählen", "Select version"), () =>
+      call("releases", { model: model.value, boot: boot.checked }),
     );
     next.disabled = true;
     model.oninput = () => (next.disabled = model.value !== "OnePlus 6");
+  } else if (mode === "releases") {
+    title(tr("TuxPhone-Version wählen", "Select TuxPhone version"));
+    const select = add("section", "select", "");
+    select.setAttribute("aria-label", tr("Version wählen", "Select version"));
+    for (const [i, v] of s.versions.entries()) {
+      const date = new Date(v.published).toLocaleDateString(
+        tr("de-CH", "en-GB"),
+      );
+      select.add(
+        new Option(
+          v.tag +
+            " · " +
+            date +
+            (i === 0 ? tr(" · Empfohlen", " · Recommended") : ""),
+          v.tag,
+        ),
+      );
+    }
+    select.value = s.choice ?? s.versions[0].tag;
+    const info = line("");
+    add(
+      "section",
+      "strong",
+      tr("Versionshinweise auf GitHub", "GitHub release notes"),
+    );
+    const notes = add("section", "div", "", "notes");
+    select.onchange = () => {
+      s.choice = select.value;
+      const version = s.versions[select.selectedIndex];
+      info.textContent = version.tag.includes("-stable-")
+        ? "Stable"
+        : "Preview";
+      if (select.selectedIndex)
+        info.textContent += tr(" · Ältere Version", " · Older version");
+      const blocks = version.notes.split(/^## (Deutsch|English)\s*$/m);
+      const index = blocks.indexOf(tr("Deutsch", "English"));
+      const local = index > 0 ? blocks[index + 1] : version.notes;
+      notes.textContent =
+        local
+          .trim()
+          .replace(/^#{1,6} /gm, "")
+          .replace(/^- /gm, "• ") ||
+        tr("Keine Versionshinweise vorhanden.", "No release notes available.");
+      notes.scrollTop = 0;
+    };
+    select.onchange();
+    const data = { model: "OnePlus 6", boot: s.boot };
+    back();
+    button(
+      tr("Aktualisieren", "Refresh"),
+      () => call("releases", data),
+      "refresh",
+    );
+    button(tr("Vorbereiten", "Prepare"), () =>
+      call("prepare", { ...data, tag: select.value }),
+    );
   } else if (mode === "locked") {
     title(tr("Bootloader gesperrt", "Bootloader locked"));
     line(
@@ -223,9 +290,11 @@ function render(s) {
       (go.disabled = !backup.checked || confirm.value !== "FLASH");
   } else if (mode === "busy") {
     title(
-      s.op === "unlock"
-        ? tr("Am Telefon bestätigen", "Confirm on phone")
-        : tr("Gerät wird geprüft …", "Checking phone …"),
+      s.op === "releases"
+        ? tr("Versionen von GitHub laden …", "Loading GitHub releases …")
+        : s.op === "unlock"
+          ? tr("Am Telefon bestätigen", "Confirm on phone")
+          : tr("Gerät wird geprüft …", "Checking phone …"),
     );
     add("section", "progress", "").max = 100;
     line(

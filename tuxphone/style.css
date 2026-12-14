@@ -153,3 +153,29 @@ progress {
     margin: 12px 0;
   }
 }
+select {
+  width: 100%;
+  padding: 12px;
+  font: inherit;
+  color: #113c45;
+  background: #f4fbfb;
+  border: 1px solid #00746c;
+  border-radius: 10px;
+}
+.notes {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: clamp(105px, 24vh, 250px);
+  font-size: 14px;
+  color: #364d60;
+  padding-right: 10px;
+}
+.refresh {
+  color: #006c67;
+  background: transparent;
+}
+footer {
+  flex-wrap: wrap;
+}
