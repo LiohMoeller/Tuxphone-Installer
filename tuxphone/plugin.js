@@ -1,4 +1,5 @@
 const Plugin = require("../src/core/plugins/plugin");
+const { identify, describe, requireInstaller } = require("./profiles");
 const device = require("./device.json");
 function ensure(ok, key = "device") {
   if (!ok) throw Error(key);
@@ -21,6 +22,7 @@ class TuxPhone extends Plugin {
   constructor(event, run = require("./tools").run) {
     super(device, null, event);
     this.run = run;
+    this.known = new Map();
   }
   async detect() {
     const a = (await this.run("adb", ["devices"]))
@@ -51,18 +53,32 @@ class TuxPhone extends Plugin {
           .trim()
           .toLowerCase(),
       );
-      ensure(
-        info.every((v) => this.props.aliases.includes(v)),
-        "model",
-      );
+      // A failed or conflicting ADB match must not turn into a manual fallback.
+      const previous = this.known.get(serial);
+      this.known.set(serial, null);
+      const profile = describe(identify(...info));
+      ensure(!previous || previous.codename === profile.codename, "changed");
+      this.known.set(serial, profile);
       this.android = serial;
-      return { serial, mode: "adb" };
+      return {
+        serial,
+        profile,
+        mode: profile.available ? "adb" : "unavailable",
+      };
     }
     if (this.android) ensure(this.android === serial, "changed");
-    return { serial, mode: "fastboot", identified: !!this.android };
+    const profile = this.known.get(serial);
+    ensure(profile !== null, "model");
+    return {
+      serial,
+      profile,
+      identified: !!profile,
+      mode: profile && !profile.available ? "unavailable" : "fastboot",
+    };
   }
   async same(serial, mode = "fastboot") {
     const current = await this.detect();
+    if (current.profile) requireInstaller(current.profile);
     ensure(current.serial === serial && current.mode === mode, "changed");
   }
   async reboot(serial) {

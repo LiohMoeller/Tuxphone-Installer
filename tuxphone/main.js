@@ -7,6 +7,7 @@ const {
 } = require("electron");
 const fs = require("node:fs/promises"),
   path = require("node:path");
+const { profiles, describe, requireInstaller } = require("./profiles");
 const images = require("./image");
 const events = new (require("node:events").EventEmitter)();
 const plugin = new (require("./plugin").TuxPhone)(events);
@@ -21,12 +22,34 @@ async function cleanup() {
   dir = null;
 }
 async function action(op, input = {}) {
+  if (op === "profiles")
+    return { mode: "profiles", profiles: profiles.map(describe) };
   if (op === "scan") {
     await cleanup();
     selected = null;
     selected = await plugin.detect();
+    if (selected.mode === "fastboot" && !selected.identified)
+      return {
+        mode: "choose",
+        serial: selected.serial,
+        profiles: profiles.map(describe),
+      };
     return selected;
   }
+  if (
+    op === "select" &&
+    selected?.mode === "fastboot" &&
+    !selected.identified &&
+    !selected.profile
+  ) {
+    const candidate = profiles.find((p) => p.codename === input.codename);
+    if (!candidate) throw Error("model");
+    await plugin.same(selected.serial);
+    selected.profile = describe(candidate);
+    if (!selected.profile.available) selected.mode = "unavailable";
+    return selected;
+  }
+  requireInstaller(selected?.profile);
   if (op === "adb" && selected?.mode === "adb") {
     await plugin.reboot(selected.serial);
     selected = null;

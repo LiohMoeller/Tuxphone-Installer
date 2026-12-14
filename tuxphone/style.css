@@ -25,13 +25,16 @@ aside {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 31px 0 60px clamp(23px, 5.8vw, 52px);
+  padding: 31px 0 60px;
 }
 aside b {
+  text-align: center;
+  text-indent: 6px;
   font-size: 16px;
   letter-spacing: 6px;
 }
 nav {
+  padding-left: clamp(23px, 5.8vw, 52px);
   display: grid;
   gap: 19px;
   font-size: 16px;
@@ -259,12 +262,14 @@ progress {
     gap: 16px;
   }
   aside {
-    padding: 27px 0 32px 20px;
+    padding: 27px 0 32px;
   }
   aside b {
+    text-indent: 4px;
     letter-spacing: 4px;
   }
   nav {
+    padding-left: 20px;
     font-size: 14px;
   }
   nav span {
@@ -278,4 +283,42 @@ progress {
     font-size: 15px;
     padding-inline: 14px;
   }
+}
+.models:after {
+  content: none;
+}
+.profiles {
+  margin-top: 15px;
+  max-height: 56vh;
+  overflow: auto;
+}
+.profiles > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 10px;
+  border: 0;
+  border-bottom: 1px solid #344158;
+  border-radius: 0;
+  background: transparent;
+}
+.profiles button:hover,
+.profiles button:focus-visible {
+  background: #252e42;
+  outline-offset: -2px;
+}
+.profiles small {
+  display: block;
+  color: #bbc7d9;
+  font-size: 12px;
+}
+.profiles > * > span + span {
+  font-size: 13px;
+  color: #cdcdd8;
+}
+.profiles > * > span.available {
+  color: var(--accent);
 }

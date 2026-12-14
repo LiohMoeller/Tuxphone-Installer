@@ -218,3 +218,60 @@ test("exclude incomplete images, drafts, prereleases, other models and OTA", asy
     /empty/,
   );
 });
+const {
+  profiles,
+  identify,
+  describe,
+  requireInstaller,
+} = require("./profiles");
+test("only enchilada has an installation route, even on shared platforms", () => {
+  assert.equal(profiles.length, 6);
+  for (const p of profiles) {
+    const profile = describe(identify(p.codename, p.models[0]));
+    if (p.codename === "enchilada") requireInstaller(profile);
+    else
+      assert.throws(
+        () => requireInstaller({ ...profile, available: true }),
+        /unavailable/,
+      );
+  }
+  assert.throws(() => identify("sargo", "pixel 3"), /model/);
+  assert.throws(() => identify("fajita", "oneplus 6t"), /model/);
+});
+for (const [codename, model] of [
+  ["blueline", "Pixel 3"],
+  ["sargo", "Pixel 3a"],
+  ["axolotl", "SHIFT6mq"],
+  ["FP5", "FP5"],
+  ["otter", "SHIFTphone 8"],
+]) {
+  test(model + " stays read-only across ADB and Fastboot", async () => {
+    let adb = true;
+    const calls = [];
+    const p = new TuxPhone(new EventEmitter(), async (tool, args) => {
+      if (args[0] === "devices")
+        return (tool === "adb") === adb
+          ? "test " + (adb ? "device" : "fastboot")
+          : "";
+      if (tool === "adb" && args.at(-1) === "getprop")
+        return (
+          "[ro.product.device]: [" +
+          codename +
+          "]\n[ro.product.model]: [" +
+          model +
+          "]"
+        );
+      calls.push(args);
+      throw Error("unexpected action");
+    });
+    const info = await p.detect();
+    assert.equal(info.profile.codename, codename.toLowerCase());
+    assert.equal(info.mode, "unavailable");
+    await assert.rejects(p.reboot("test"), /unavailable/);
+    adb = false;
+    assert.equal((await p.detect()).mode, "unavailable");
+    await assert.rejects(p.unlock("test"), /unavailable/);
+    await assert.rejects(install(p), /unavailable/);
+    assert.deepEqual(calls, []);
+  });
+}

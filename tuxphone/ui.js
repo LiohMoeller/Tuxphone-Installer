@@ -16,8 +16,12 @@ const messages = {
     "Connect exactly one device. Check cable, USB permissions and ADB authorization.",
   ],
   model: [
-    "Das Android-Modell passt nicht zum OnePlus 6.",
-    "Android model does not match OnePlus 6.",
+    "Die Android-Gerätekennung ist unbekannt oder widersprüchlich.",
+    "Unknown or conflicting Android identifiers.",
+  ],
+  unavailable: [
+    "Für dieses Modell ist noch keine Installation verfügbar.",
+    "Installation is not yet available for this model.",
   ],
   changed: ["Gerät oder Slot hat sich geändert.", "Device or slot changed."],
   reply: [
@@ -112,24 +116,69 @@ function render(s) {
     title(tr("Telefon verbinden", "Connect your phone"));
     line(
       tr(
-        "Schliesse nur dein OnePlus 6 per USB an. Aktiviere unter Android USB-Debugging und bestätige den Zugriff am Telefon.",
-        "Connect only your OnePlus 6 via USB. Enable USB debugging in Android and allow access on the phone.",
+        "Schliesse ein einziges Telefon per USB an. Aktiviere unter Android USB-Debugging und bestätige den Zugriff am Telefon.",
+        "Connect just one phone via USB. Enable USB debugging in Android and allow access on the phone.",
       ),
     );
     line(
       tr(
-        "Schon im Fastboot-Modus? Du kannst direkt fortfahren. Zum Starten am ausgeschalteten Telefon Lauter und Ein/Aus gedrückt halten.",
-        "Already in Fastboot? Continue directly. To enter Fastboot, power off and hold Volume Up and Power.",
+        "Im Fastboot-Modus wählst du das Modell selbst aus.",
+        "In Fastboot mode, select your model manually.",
       ),
     );
     line(
       tr(
-        "Experimentell · Kein OnePlus 6T. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.",
-        "Experimental · No OnePlus 6T. Back up your data externally and keep a recovery image ready.",
+        "Installation aktuell nur für OnePlus 6 (Alpha), kein 6T. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.",
+        "Installation currently limited to OnePlus 6 (alpha), excluding 6T. Back up your data externally and keep a recovery image ready.",
       ),
       "warn",
     );
+    button(tr("Modelle", "Models"), () => call("profiles"), "refresh models");
     button(tr("Gerät erkennen", "Detect device"), () => call("scan"));
+  } else if (mode === "profiles" || mode === "choose") {
+    const choose = mode === "choose";
+    title(
+      choose
+        ? tr("Modell wählen", "Select model")
+        : tr("Gerätemodelle", "Device profiles"),
+    );
+    line(
+      choose
+        ? tr(
+            "Fastboot · " + serial + " · Prüfe das Modell am Telefon.",
+            "Fastboot · " + serial + " · Verify the physical model.",
+          )
+        : tr(
+            "Für die vorgemerkten Modelle ist noch kein Flash-Paket freigegeben.",
+            "Models marked as planned have no approved installation package yet.",
+          ),
+    );
+    const list = add("section", "div", "", "profiles");
+    for (const p of s.profiles) {
+      const row = document.createElement(choose ? "button" : "div");
+      const name = document.createElement("span");
+      name.textContent = p.name;
+      const detail = document.createElement("small");
+      detail.textContent = p.codename + " · " + p.platform;
+      name.append(detail);
+      const state = document.createElement("span");
+      state.textContent = p.available ? "Alpha" : tr("Vorgemerkt", "Planned");
+      if (p.available) state.className = "available";
+      row.append(name, state);
+      if (choose) row.onclick = () => call("select", { codename: p.codename });
+      list.append(row);
+    }
+    button(tr("Zurück", "Back"), () => render({ mode: "connect" }), "back");
+  } else if (mode === "unavailable") {
+    title(s.profile.name);
+    line(s.profile.codename + " · " + s.profile.platform + " · " + serial);
+    line(
+      tr(
+        "Für dieses Modell fehlt noch ein freigegebenes Flash-Paket mit passender Startsoftware. Das Telefon bleibt unverändert.",
+        "This model still needs an approved installation package and compatible boot software. Your phone has not been changed.",
+      ),
+    );
+    button(tr("Zurück", "Back"), () => render({ mode: "connect" }), "back");
   } else if (mode === "adb") {
     title("OnePlus 6 · " + serial);
     line(

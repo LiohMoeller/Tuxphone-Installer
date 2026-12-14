@@ -6,6 +6,21 @@
 
 Space wallpaper · [Image credits and licence](tuxphone/CREDITS)
 
+## Geräteprofile / Device profiles
+
+| Gerät / Device | Android | Plattform | Installer |
+| --- | --- | --- | --- |
+| OnePlus 6 | enchilada | sdm845 | Alpha |
+| Google Pixel 3 | blueline | sdm845 | Erkennung / Detection |
+| Google Pixel 3a | sargo | sdm670 | Erkennung / Detection |
+| SHIFT6mq | axolotl | sdm845 | Erkennung / Detection |
+| Fairphone 5 | fp5 | sc7280 | Erkennung / Detection |
+| SHIFTphone 8 | otter | sc7280 | Erkennung / Detection |
+
+Die [Geräteliste](https://github.com/LiohMoeller/Tuxphone/blob/main/devices.tsv) umfasst sechs Modelle. Über Android prüft der Installer Gerätekennung und Modell. Direkt in Fastboot wählst du das Modell selbst aus. Nur das OnePlus 6 hat einen Installationsablauf. Ein gemeinsamer Chipsatz reicht für die Auswahl von U-Boot und Partitionen nicht aus.
+
+The installer checks the Android device and model identifiers over ADB. Direct Fastboot requires manual selection. The other five profiles are read-only. Each needs a verified full image, boot procedure and partition mapping before installation can be enabled.
+
 ## Deutsch
 
 Dieser grafische Installer für [TuxPhone](https://github.com/LiohMoeller/Tuxphone) ist experimentell. **Entsperren und Installieren löschen alle Daten.** Ein abgebrochener Flash kann das Gerät unbrauchbar machen. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit. Nur für das OnePlus 6, kein 6T.
