@@ -1,4 +1,14 @@
 const $ = (q) => document.querySelector(q);
+const languages = [
+  { id: "de", label: "Deutsch", locale: "de_DE.UTF-8" },
+  { id: "en", label: "English (US)", locale: "en_US.UTF-8" },
+];
+const languageSelect = $("#language");
+for (const language of languages) {
+  const option = new Option(language.label, language.id);
+  option.lang = language.id;
+  languageSelect.add(option);
+}
 let de = navigator.language.startsWith("de"),
   current = { mode: "connect" };
 const tr = (a, b) => (de ? a : b);
@@ -87,13 +97,9 @@ function render(s) {
     logBox = null;
   }
   document.documentElement.lang = tr("de", "en");
-  for (const lang of document.querySelectorAll("header button")) {
-    lang.setAttribute(
-      "aria-pressed",
-      String(lang.lang === document.documentElement.lang),
-    );
-    lang.disabled = mode === "busy";
-  }
+  languageSelect.value = de ? "de" : "en";
+  languageSelect.disabled = mode === "busy";
+  languageSelect.setAttribute("aria-label", tr("Sprache", "Language"));
   $("nav").setAttribute("aria-label", tr("Installation", "Installation steps"));
   $("main").scrollTop = 0;
   for (const el of ["nav", "section", "footer"]) $(el).replaceChildren();
@@ -421,13 +427,10 @@ function render(s) {
   }
   if (logBox) attachLog(mode === "error" || !logBox.hidden);
 }
-for (const lang of document.querySelectorAll("header button")) {
-  lang.onclick = () => {
-    if (lang.lang === document.documentElement.lang) return;
-    de = lang.lang === "de";
-    render(current);
-  };
-}
+languageSelect.onchange = () => {
+  de = languageSelect.value === "de";
+  render(current);
+};
 function attachLog(open) {
   const toggle = add("section", "button", "", "log-toggle");
   toggle.setAttribute("aria-controls", "flash-output");
