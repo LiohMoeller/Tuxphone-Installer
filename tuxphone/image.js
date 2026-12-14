@@ -187,6 +187,7 @@ async function prepare(dir, tag, boot, progress, code = "enchilada") {
   progress("extract", 71);
   // Explicit output filename, even if an archive supplies a different name.
   await extract(archive, file, []);
+  await fs.promises.unlink(archive);
   validate(file, code);
   if (boot) {
     progress("loader", 78);

@@ -4,8 +4,8 @@ let de = navigator.language.startsWith("de"),
 const tr = (a, b) => (de ? a : b);
 const messages = {
   noSpace: [
-    "Auf deinem Computer ist zu wenig Speicherplatz frei. Schaffe Platz für temporäre Dateien und versuche es erneut.",
-    "Your computer does not have enough space for temporary files. Free up space on the drive containing the temporary folder and try again.",
+    "Für den Download und das Entpacken ist zu wenig Platz frei. Stelle auf deinem Computer mindestens 7 GB für temporäre Dateien bereit und versuche es erneut.",
+    "Not enough space to download and extract the image. Make at least 7 GB available for temporary files on your computer and try again.",
   ],
   empty: [
     "Keine passenden Versionen für dieses Modell auf GitHub gefunden.",

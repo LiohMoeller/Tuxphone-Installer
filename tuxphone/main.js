@@ -9,6 +9,7 @@ const fs = require("node:fs/promises"),
   path = require("node:path");
 const { profiles, describe, requireInstaller } = require("./profiles");
 const images = require("./image");
+const { createWorkspace } = require("./storage");
 const events = new (require("node:events").EventEmitter)();
 const plugin = new (require("./plugin").TuxPhone)(events);
 let win,
@@ -115,7 +116,7 @@ async function action(op, input = {}) {
       return { mode: "locked", serial: selected.serial };
     }
 
-    dir = await fs.mkdtemp(path.join(app.getPath("temp"), "tuxphone-"));
+    dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
     const files = await images.prepare(
       dir,
       tag,

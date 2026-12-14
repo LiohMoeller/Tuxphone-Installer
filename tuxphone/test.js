@@ -364,3 +364,33 @@ test("ADB model persists across Fastboot and conflicting products stop the scan"
   plugin.run = fake({ product: "sargo" }).plugin.run;
   await assert.rejects(plugin.scan(), /model/);
 });
+const { createWorkspace } = require("./storage");
+test("select a writable workspace with enough user-available space before downloading", async () => {
+  const path = require("node:path");
+  const cache = path.join("home", ".cache", "tuxphone-installer");
+  const tmp = "temp";
+  const spaces = new Map([
+    [cache, 23_000_000_000],
+    [tmp, 1_900_000_000],
+  ]);
+  const io = {
+    mkdir: async (root, opts) => assert.equal(opts.mode, 0o700),
+    statfs: async (root) => ({
+      bsize: 4096,
+      bavail: Math.floor(spaces.get(root) / 4096),
+      bfree: 99999999,
+    }),
+    mkdtemp: async (prefix) => path.dirname(prefix),
+  };
+  const create = () => createWorkspace("home", tmp, io, "linux", {});
+  assert.equal(await create(), cache);
+  spaces.set(cache, 0);
+  await assert.rejects(create(), { code: "ENOSPC" });
+  spaces.set(tmp, 8_000_000_000);
+  assert.equal(await create(), tmp);
+  io.mkdir = async () => {
+    throw Error("read-only");
+  };
+  assert.equal(await create(), tmp);
+  assert.equal(await createWorkspace("home", tmp, io, "win32", {}), tmp);
+});
