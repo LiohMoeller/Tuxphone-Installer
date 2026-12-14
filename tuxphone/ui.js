@@ -75,27 +75,37 @@ function render(s) {
   current = s;
   const { mode, serial, slot } = s;
   document.documentElement.lang = tr("de", "en");
-  $("#lang").textContent = tr("EN", "DE");
-  $("#lang").disabled = mode === "busy";
+  for (const lang of document.querySelectorAll("header button")) {
+    lang.setAttribute(
+      "aria-pressed",
+      String(lang.lang === document.documentElement.lang),
+    );
+    lang.disabled = mode === "busy";
+  }
+  $("nav").setAttribute("aria-label", tr("Installation", "Installation steps"));
+  $("main").scrollTop = 0;
   for (const el of ["nav", "section", "footer"]) $(el).replaceChildren();
   const i =
     mode === "done"
       ? 3
-      : mode === "ready" || s.op === "install"
+      : mode === "ready" || s.op === "install" || s.partial
         ? 2
-        : mode === "fastboot" ||
-            mode === "releases" ||
-            s.op === "releases" ||
-            s.op === "prepare"
+        : mode === "releases" || ["prepare", "releases"].includes(s.op)
           ? 1
           : 0;
   tr(
-    ["Verbinden", "Vorbereiten", "Installieren", "Fertig"],
-    ["Connect", "Prepare", "Install", "Done"],
-  ).forEach((v, n) =>
-    add("nav", "span", n + 1 + "  " + v, n <= i ? "active" : ""),
-  );
-  add("section", "b", "ONEPLUS 6  /  ENCHILADA");
+    ["Gerät verbinden", "Version wählen", "Installieren", "Fertig"],
+    ["Connect device", "Select version", "Install", "Done"],
+  ).forEach((v, n) => {
+    const step = add(
+      "nav",
+      "span",
+      v,
+      n < i ? "passed" : n === i ? "active" : "",
+    );
+    step.dataset.step = n + 1;
+    if (n === i) step.setAttribute("aria-current", "step");
+  });
   const title = (text) => add("section", "h1", text);
   const back = () => button(tr("Zurück", "Back"), () => call("scan"), "back");
   if (mode === "connect") {
@@ -148,13 +158,15 @@ function render(s) {
       ),
     );
     const model = field("OnePlus 6");
+    model.value = s.model ?? "";
     const boot = box(
       tr(
         "U-Boot installieren (Erstinstallation)",
         "Install U-Boot (first installation)",
       ),
-      true,
+      s.boot ?? true,
     );
+    boot.onchange = () => (s.boot = boot.checked);
     line(
       tr(
         "Nur abwählen, wenn dieselbe U-Boot-Version bereits installiert ist. Die Vorbereitung schreibt nichts auf das Telefon.",
@@ -165,47 +177,60 @@ function render(s) {
     const next = button(tr("Version wählen", "Select version"), () =>
       call("releases", { model: model.value, boot: boot.checked }),
     );
-    next.disabled = true;
-    model.oninput = () => (next.disabled = model.value !== "OnePlus 6");
+    model.oninput = () => {
+      s.model = model.value;
+      next.disabled = model.value !== "OnePlus 6";
+    };
+    model.oninput();
   } else if (mode === "releases") {
-    title(tr("TuxPhone-Version wählen", "Select TuxPhone version"));
+    title(tr("Version wählen", "Select version"));
+    line(
+      tr(
+        "Welche Version möchtest du auf deinem OnePlus 6 installieren?",
+        "Which version would you like to install on your OnePlus 6?",
+      ),
+    );
     const select = add("section", "select", "");
     select.setAttribute("aria-label", tr("Version wählen", "Select version"));
     for (const [i, v] of s.versions.entries()) {
-      const date = new Date(v.published).toLocaleDateString(
-        tr("de-CH", "en-GB"),
-      );
+      const label = v.tag
+        .replace(/^oneplus6-preview-/, "Preview ")
+        .replace(/^oneplus6-stable-/, "Stable ");
       select.add(
         new Option(
-          v.tag +
-            " · " +
-            date +
-            (i === 0 ? tr(" · Empfohlen", " · Recommended") : ""),
+          label + (i === 0 ? tr(" · Empfohlen", " · Recommended") : ""),
           v.tag,
         ),
       );
     }
     select.value = s.choice ?? s.versions[0].tag;
-    const info = line("");
-    add(
-      "section",
-      "strong",
-      tr("Versionshinweise auf GitHub", "GitHub release notes"),
+    add("section", "div", "", "meta");
+    const date = add(".meta", "time", "");
+    const refresh = add(
+      ".meta",
+      "button",
+      tr("Aktualisieren", "Refresh"),
+      "refresh",
     );
+    refresh.onclick = () =>
+      call("releases", { model: "OnePlus 6", boot: s.boot });
+    add("section", "strong", tr("Neu in dieser Version", "What's new"));
     const notes = add("section", "div", "", "notes");
+    notes.tabIndex = 0;
     select.onchange = () => {
       s.choice = select.value;
       const version = s.versions[select.selectedIndex];
-      info.textContent = version.tag.includes("-stable-")
-        ? "Stable"
-        : "Preview";
-      if (select.selectedIndex)
-        info.textContent += tr(" · Ältere Version", " · Older version");
+      const published = new Date(version.published);
+      date.dateTime = published.toISOString();
+      date.textContent = published.toLocaleDateString(tr("de-CH", "en-GB"), {
+        dateStyle: "long",
+      });
       const blocks = version.notes.split(/^## (Deutsch|English)\s*$/m);
       const index = blocks.indexOf(tr("Deutsch", "English"));
       const local = index > 0 ? blocks[index + 1] : version.notes;
+      const changes = local.split(/^### (?:Änderungen|Changes)\s*$/im);
       notes.textContent =
-        local
+        (changes[1] || local)
           .trim()
           .replace(/^#{1,6} /gm, "")
           .replace(/^- /gm, "• ") ||
@@ -215,12 +240,7 @@ function render(s) {
     select.onchange();
     const data = { model: "OnePlus 6", boot: s.boot };
     back();
-    button(
-      tr("Aktualisieren", "Refresh"),
-      () => call("releases", data),
-      "refresh",
-    );
-    button(tr("Vorbereiten", "Prepare"), () =>
+    button(tr("Weiter", "Next"), () =>
       call("prepare", { ...data, tag: select.value }),
     );
   } else if (mode === "locked") {
@@ -289,6 +309,9 @@ function render(s) {
     backup.onchange = confirm.oninput = () =>
       (go.disabled = !backup.checked || confirm.value !== "FLASH");
   } else if (mode === "busy") {
+    const spinner = add("section", "img", "", "spinner");
+    spinner.src = "transition-spinner.svg";
+    spinner.alt = "";
     title(
       s.op === "releases"
         ? tr("Versionen von GitHub laden …", "Loading GitHub releases …")
@@ -307,8 +330,8 @@ function render(s) {
     title(tr("Telefon startet neu", "Phone restarting"));
     line(
       tr(
-        "Fastboot hat den Schreibvorgang bestätigt. Prüfe den ersten Start am Telefon.",
-        "Fastboot confirmed the write. Check the first boot on the phone.",
+        "Fastboot hat den Schreibvorgang bestätigt. Beim ersten Start kann das Telefon nochmals neu starten. Warte, bis die Einrichtung erscheint.",
+        "Fastboot confirmed the write. The phone may reboot again during first startup. Wait for setup to appear.",
       ),
     );
   } else {
@@ -327,10 +350,13 @@ function render(s) {
     button(tr("Erneut erkennen", "Detect again"), () => call("scan"));
   }
 }
-$("#lang").onclick = () => {
-  de = !de;
-  render(current);
-};
+for (const lang of document.querySelectorAll("header button")) {
+  lang.onclick = () => {
+    if (lang.lang === document.documentElement.lang) return;
+    de = lang.lang === "de";
+    render(current);
+  };
+}
 window.installer.progress((key, n) => {
   $("h1").textContent = tr(...messages[key]);
   $("progress").value = n;

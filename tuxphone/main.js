@@ -132,10 +132,13 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(() => {
     win = new BrowserWindow({
-      width: 790,
-      height: 710,
+      width: 840,
+      useContentSize: true,
+      backgroundColor: "#090e1a",
+      icon: path.join(__dirname, "icons", "icon.png"),
+      height: 620,
       minWidth: 600,
-      minHeight: 620,
+      minHeight: 550,
       autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, "preload.js"),

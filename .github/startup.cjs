@@ -40,7 +40,7 @@ async function main() {
   assert.ok(["Telefon verbinden", "Connect your phone"].includes(first));
   assert.equal(await evaluate("typeof window.require"), "undefined");
   assert.equal(await evaluate("typeof window.installer.call"), "function");
-  await evaluate("document.querySelector('#lang').click()");
+  await evaluate("document.querySelector('header button[aria-pressed=false]').click()");
   assert.notEqual(await evaluate(heading), first);
   const result = await evaluate("window.installer.call('scan')");
   assert.equal(result.mode, "error");

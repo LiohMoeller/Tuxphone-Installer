@@ -4,13 +4,15 @@
 
 ![TuxPhone Installer in German](tuxphone/preview.png)
 
+Space wallpaper · [Image credits and licence](tuxphone/CREDITS)
+
 ## Deutsch
 
 Dieser grafische Installer für [TuxPhone](https://github.com/LiohMoeller/Tuxphone) ist experimentell. **Entsperren und Installieren löschen alle Daten.** Ein abgebrochener Flash kann das Gerät unbrauchbar machen. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit. Nur für das OnePlus 6, kein 6T.
 
 1. Schliesse genau ein Telefon an. Mit USB-Debugging erkennt der Installer Modell und Seriennummer per ADB. Bestätige den Zugriff am Telefon. Alternativ starte direkt in Fastboot (Lauter und Ein/Aus). Prüfe das tatsächliche Modell selbst, da Fastboot es nicht eindeutig meldet.
 2. Vergleiche die Seriennummer, bestätige das Modell und lass U-Boot bei der Erstinstallation ausgewählt. Bei gesperrtem Bootloader ist eine separate Bestätigung nötig. Aktiviere vorher die OEM-Entsperrung in Android.
-3. «Version wählen» zeigt die passenden GitHub-Releases mit Datum und Versionshinweisen. Die zuletzt veröffentlichte Version ist vorausgewählt. «Aktualisieren» lädt die Liste neu und markiert wieder die neueste Version. Mit «Vorbereiten» lädst und prüfst du das ausgewählte Image. Plane mindestens 7 GB freien temporären Speicher für die aktuelle Preview ein. Bei entsperrtem Bootloader kannst du bis zur Zusammenfassung testen und dort abbrechen, ohne aufs Telefon zu schreiben.
+3. «Version wählen» zeigt die passenden GitHub-Releases mit Datum und Versionshinweisen. Die zuletzt veröffentlichte Version ist vorausgewählt. «Aktualisieren» lädt die Liste neu und markiert wieder die neueste Version. Mit «Weiter» lädst und prüfst du das ausgewählte Image. Plane mindestens 7 GB freien temporären Speicher für die aktuelle Preview ein. Bei entsperrtem Bootloader kannst du bis zur Zusammenfassung testen und dort abbrechen, ohne aufs Telefon zu schreiben.
 4. Prüfe den Zielslot am Gerät. Nur bei vollständigem Fastboot-Menü fortfahren. Erst nach FLASH und der letzten Rückfrage beginnt die Installation. Das Kabel bis zum Neustart angeschlossen lassen.
 
 Linux benötigt USB-Zugriffsrechte für ADB und Fastboot (z. B. android-sdk-platform-tools-common auf Debian/Ubuntu). Starte die Anwendung als normaler Benutzer. Windows kann einen passenden USB-Treiber benötigen. Bei unklaren Fastboot-Antworten abbrechen und USB-Verbindung sowie Energiespareinstellungen prüfen.
