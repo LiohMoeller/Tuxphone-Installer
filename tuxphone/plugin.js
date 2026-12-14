@@ -1,6 +1,5 @@
 const Plugin = require("../src/core/plugins/plugin");
 const device = require("./device.json");
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function ensure(ok, key = "device") {
   if (!ok) throw Error(key);
 }
@@ -19,10 +18,9 @@ function value(out, key, allowed) {
   return result;
 }
 class TuxPhone extends Plugin {
-  constructor(event, run = require("./tools").run, pause = sleep) {
+  constructor(event, run = require("./tools").run) {
     super(device, null, event);
     this.run = run;
-    this.pause = pause;
   }
   async detect() {
     const a = (await this.run("adb", ["devices"]))
@@ -74,7 +72,6 @@ class TuxPhone extends Plugin {
   async inspect(serial, boot) {
     await this.same(serial);
     const query = async (key, allowed) => {
-      await this.pause(5000);
       return value(
         await this.run("fastboot", ["-s", serial, "getvar", key]),
         key,
@@ -89,7 +86,6 @@ class TuxPhone extends Plugin {
   async unlock(serial) {
     const state = await this.inspect(serial, false);
     ensure(state.locked, "changed");
-    await this.pause(5000);
     await this.same(serial);
     const out = await this.run(
       "fastboot",
@@ -104,7 +100,6 @@ class TuxPhone extends Plugin {
     ensure(!now.locked && now.slot === slot, "changed");
     const write = async (step, percent, ...args) => {
       this.event.emit("step", step, percent);
-      await this.pause(5000);
       await this.same(serial);
       const out = await this.run("fastboot", ["-s", serial, ...args], 0);
       ensure(!/FAILED|error:/i.test(out) && /\bOKAY\b/.test(out), "reply");

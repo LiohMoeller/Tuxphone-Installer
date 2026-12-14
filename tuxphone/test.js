@@ -41,7 +41,6 @@ function fake({
       writes.push(args.slice(2).join(" "));
       return fail && writes.at(-1).includes(fail) ? "FAILED" : "OKAY";
     },
-    async () => {},
   );
   return { plugin, writes };
 }
@@ -150,4 +149,20 @@ test("unlock only on a locked device with matching serial", async () => {
   assert.deepEqual(writes, ["oem unlock"]);
   await assert.rejects(fake().plugin.unlock("test"));
   await assert.rejects(plugin.unlock("other"));
+});
+test("wait for each Fastboot reply without fixed delays", {timeout: 2000}, async () => {
+  const {plugin, writes} = fake();
+  const run = plugin.run;
+  let pending = false;
+  plugin.run = async (...args) => {
+    assert.equal(pending, false, "overlapping commands");
+    pending = true;
+    await new Promise(resolve => setImmediate(resolve));
+    const out = await run(...args);
+    pending = false;
+    return out;
+  };
+  await install(plugin);
+  assert.equal(pending, false);
+  assert.equal(writes.at(-1), "reboot");
 });
