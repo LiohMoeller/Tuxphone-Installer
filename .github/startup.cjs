@@ -41,7 +41,7 @@ async function main() {
   assert.equal(await evaluate("typeof window.require"), "undefined");
   assert.equal(await evaluate("typeof window.installer.call"), "function");
   assert.deepEqual(
-    await evaluate("Array.from(document.querySelector('#language').options, o => o.value)"),
+    await evaluate("Array.from(document.querySelectorAll('#language-menu button'), o => o.dataset.language)"),
     ["de", "en"],
   );
   for (const [language, expected] of [
@@ -49,9 +49,8 @@ async function main() {
     ["en", "Connect your phone"],
   ]) {
     await evaluate(`(() => {
-      const select = document.querySelector('#language');
-      select.value = ${JSON.stringify(language)};
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#language').click();
+      document.querySelector('#language-menu [data-language=' + ${JSON.stringify(language)} + ']').click();
     })()`);
     assert.equal(await evaluate(heading), expected);
     assert.equal(await evaluate("document.documentElement.lang"), language);

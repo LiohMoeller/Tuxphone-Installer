@@ -17,7 +17,10 @@
     </aside>
     <main>
       <header>
-        <select id="language" aria-label="Sprache / Language"></select>
+        <div class="language-picker">
+          <button id="language" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu"><span></span></button>
+          <div id="language-menu" role="menu" hidden></div>
+        </div>
       </header>
       <section aria-live="polite"></section>
       <footer></footer>

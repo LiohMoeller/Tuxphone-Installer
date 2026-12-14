@@ -4,11 +4,50 @@ const languages = [
   { id: "en", label: "English (US)", locale: "en_US.UTF-8" },
 ];
 const languageSelect = $("#language");
-for (const language of languages) {
-  const option = new Option(language.label, language.id);
+const languageMenu = $("#language-menu");
+const languageOptions = languages.map(language => {
+  const option = document.createElement("button");
+  option.type = "button";
+  option.setAttribute("role", "menuitemradio");
+  option.dataset.language = language.id;
   option.lang = language.id;
-  languageSelect.add(option);
+  option.textContent = language.label;
+  option.onclick = () => {
+    de = language.id === "de";
+    closeLanguage(true);
+    render(current);
+  };
+  languageMenu.append(option);
+  return option;
+});
+function closeLanguage(focus = false) {
+  languageMenu.hidden = true;
+  languageSelect.setAttribute("aria-expanded", "false");
+  if (focus) languageSelect.focus();
 }
+function openLanguage() {
+  if (languageSelect.disabled) return;
+  languageMenu.hidden = false;
+  languageSelect.setAttribute("aria-expanded", "true");
+  languageOptions.find(o => o.getAttribute("aria-checked") === "true")?.focus();
+}
+languageSelect.onclick = () => languageMenu.hidden ? openLanguage() : closeLanguage(true);
+languageSelect.onkeydown = e => {
+  if (["ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); openLanguage(); }
+};
+languageMenu.onkeydown = e => {
+  const i = languageOptions.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); closeLanguage(true); }
+  else if (e.key === "Tab") closeLanguage(true);
+  else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+    e.preventDefault();
+    const n = languageOptions.length;
+    languageOptions[e.key === "Home" ? 0 : e.key === "End" ? n-1 : (i+n+(e.key === "ArrowDown" ? 1 : -1))%n].focus();
+  }
+};
+document.addEventListener("pointerdown", e => {
+  if (!e.target.closest(".language-picker")) closeLanguage();
+});
 let de = navigator.language.startsWith("de"),
   current = { mode: "connect" };
 const tr = (a, b) => (de ? a : b);
@@ -97,9 +136,11 @@ function render(s) {
     logBox = null;
   }
   document.documentElement.lang = tr("de", "en");
-  languageSelect.value = de ? "de" : "en";
+  languageSelect.querySelector("span").textContent = languages.find(l => l.id === (de ? "de" : "en")).label;
+  for (const option of languageOptions) option.setAttribute("aria-checked", String(option.dataset.language === (de ? "de" : "en")));
   languageSelect.disabled = mode === "busy";
-  languageSelect.setAttribute("aria-label", tr("Sprache", "Language"));
+  languageSelect.setAttribute("aria-label", tr("Sprache", "Language") + ": " + languageSelect.textContent);
+  if (mode === "busy") closeLanguage();
   $("nav").setAttribute("aria-label", tr("Installation", "Installation steps"));
   $("main").scrollTop = 0;
   for (const el of ["nav", "section", "footer"]) $(el).replaceChildren();
@@ -427,10 +468,7 @@ function render(s) {
   }
   if (logBox) attachLog(mode === "error" || !logBox.hidden);
 }
-languageSelect.onchange = () => {
-  de = languageSelect.value === "de";
-  render(current);
-};
+
 function attachLog(open) {
   const toggle = add("section", "button", "", "log-toggle");
   toggle.setAttribute("aria-controls", "flash-output");
