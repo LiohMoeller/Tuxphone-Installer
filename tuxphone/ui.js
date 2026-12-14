@@ -382,10 +382,15 @@ function render(s) {
     );
     add("section", "progress", "").max = 100;
     line(
-      tr(
-        "USB-Verbindung bestehen lassen. Die Prüfung kann mehrere Sekunden dauern.",
-        "Keep the USB cable connected. Checks may take several seconds.",
-      ),
+      s.op === "prepare"
+        ? tr(
+            "Lass das USB-Kabel angeschlossen. Der Download kann mehrere Minuten dauern.",
+            "Keep the USB cable connected. The download may take several minutes.",
+          )
+        : tr(
+            "Lass das USB-Kabel angeschlossen.",
+            "Keep the USB cable connected.",
+          ),
     );
   } else if (mode === "done") {
     title(tr("Telefon startet neu", "Phone restarting"));
