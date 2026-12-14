@@ -436,22 +436,30 @@ function attachLog(open) {
     toggle.setAttribute("aria-expanded", String(show));
     toggle.textContent = show ? tr("Details ausblenden", "Hide details") : tr("Details anzeigen", "Show details");
     logBox.hidden = !show;
-    if (show) logBox.scrollTop = logBox.scrollHeight;
+    if (show) {
+      // The window can shrink before ResizeObserver delivers its first entry.
+      logHeight = logBox.clientHeight;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
   }
   toggle.onclick = () => expand(logBox.hidden);
   expand(open);
 }
 let logBox = null;
 let logHeight = 0;
-const logResize = new ResizeObserver(() => {
-  if (!logBox) return;
-  if (logBox.scrollHeight - logBox.scrollTop - logHeight < 4)
-    logBox.scrollTop = logBox.scrollHeight;
+function shouldFollowLog() {
+  // Output can arrive between layout and the resize notification.
+  const previous = logHeight;
   logHeight = logBox.clientHeight;
+  return logBox.scrollHeight - logBox.scrollTop - Math.max(previous, logHeight) < 4;
+}
+const logResize = new ResizeObserver(() => {
+  if (logBox && !logBox.hidden && shouldFollowLog())
+    logBox.scrollTop = logBox.scrollHeight;
 });
 window.installer.output((text) => {
   if (!logBox) return;
-  const follow = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 4;
+  const follow = !logBox.hidden && shouldFollowLog();
   logBox.append(document.createTextNode(text + "\n"));
   if (logBox.childNodes.length > 1000) logBox.firstChild.remove();
   if (follow) logBox.scrollTop = logBox.scrollHeight;
