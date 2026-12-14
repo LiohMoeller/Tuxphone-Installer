@@ -306,7 +306,7 @@ function render(s) {
     const data = { model: s.profile.name, boot: s.boot };
     back();
     button(tr("Weiter", "Next"), () =>
-      call("prepare", { ...data, tag: select.value }),
+      call("prepare", { ...data, de, tag: select.value }),
     );
   } else if (mode === "locked") {
     title(tr("Bootloader gesperrt", "Bootloader locked"));

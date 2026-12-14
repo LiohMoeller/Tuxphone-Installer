@@ -70,9 +70,11 @@ function validate(file, code = "enchilada") {
     fs.closeSync(fd);
   }
 }
-async function get(url, timeout = 3600000) {
+async function get(url, timeout = 3600000, signal) {
   const r = await fetch(url, {
-    signal: AbortSignal.timeout(timeout),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+      : AbortSignal.timeout(timeout),
     headers: { "User-Agent": "TuxPhone-Installer" },
   });
   if (!r.ok || !r.url.startsWith("https://"))
@@ -145,17 +147,18 @@ function parts(s, code = "enchilada") {
   );
   return list;
 }
-async function prepare(dir, tag, boot, progress, code = "enchilada") {
+async function prepare(dir, tag, boot, progress, code = "enchilada", signal) {
+  const request = (url) => get(url, undefined, signal);
   const device = target(code),
     { image, prefix } = device;
   if (!compatibleTag.test(tag)) throw Error("selection");
   const base =
     "https://github.com/" + repository + "/releases/download/" + tag + "/";
   const list = parts(
-    await (await get(base + prefix + "parts.txt")).text(),
+    await (await request(base + prefix + "parts.txt")).text(),
     code,
   );
-  const sum = (await (await get(base + prefix + "SHA256SUMS")).text())
+  const sum = (await (await request(base + prefix + "SHA256SUMS")).text())
     .trim()
     .match(/^([0-9a-f]{64})  (.+)$/);
   check(sum && sum[2] === image + ".xz");
@@ -164,7 +167,7 @@ async function prepare(dir, tag, boot, progress, code = "enchilada") {
     loader = path.join(dir, device.loader);
   const hash = createHash("sha256");
   for (const [i, part] of list.entries()) {
-    const response = await get(base + part);
+    const response = await request(base + part);
     let total = 0,
       size = Number(response.headers.get("content-length"));
     await require("node:stream/promises").pipeline(
@@ -181,30 +184,34 @@ async function prepare(dir, tag, boot, progress, code = "enchilada") {
         }
       },
       fs.createWriteStream(archive, { flags: i ? "a" : "wx" }),
+      { signal },
     );
   }
   if (hash.digest("hex") !== sum[1]) throw Error("SHA-256 mismatch");
   progress("extract", 71);
   // Explicit output filename, even if an archive supplies a different name.
-  await extract(archive, file, []);
+  await extract(archive, file, [], signal);
   await fs.promises.unlink(archive);
   validate(file, code);
   if (boot) {
     progress("loader", 78);
     const zip = path.join(dir, "uboot.zip");
     await require("node:stream/promises").pipeline(
-      (await get(device.uboot)).body,
+      (await request(device.uboot)).body,
       fs.createWriteStream(zip, { flags: "wx" }),
+      { signal },
     );
-    await extract(zip, loader, ["binaries/" + path.basename(loader)]);
+    await extract(zip, loader, ["binaries/" + path.basename(loader)], signal);
     const digest = createHash("sha256");
-    for await (const chunk of fs.createReadStream(loader)) digest.update(chunk);
+    for await (const chunk of fs.createReadStream(loader, { signal }))
+      digest.update(chunk);
     if (digest.digest("hex") !== device.sha256)
       throw Error("U-Boot SHA-256 mismatch");
   }
   return { file, loader, code };
 }
-async function extract(source, target, entries) {
+async function extract(source, target, entries, signal) {
+  signal?.throwIfAborted();
   const proc = require("node:child_process").spawn(
     require("./tools").paths.zip,
     ["e", "-so", "-bd", "-y", source, ...entries],
@@ -217,11 +224,13 @@ async function extract(source, target, entries) {
       require("node:stream/promises").pipeline(
         proc.stdout,
         fs.createWriteStream(target, { flags: "wx" }),
+        { signal },
       ),
     ]);
     check(status === 0);
   } catch (e) {
     proc.kill();
+    await done.catch(() => {});
     throw e;
   }
 }

@@ -14,12 +14,13 @@ const events = new (require("node:events").EventEmitter)();
 const plugin = new (require("./plugin").TuxPhone)(events);
 let win,
   busy = false,
+  download,
   selected,
   plan,
   dir;
 async function cleanup() {
   plan = null;
-  if (dir) await fs.rm(dir, { recursive: true, force: true });
+  if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
   dir = null;
 }
 async function action(op, input = {}) {
@@ -117,13 +118,17 @@ async function action(op, input = {}) {
     }
 
     dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
+    const controller = new AbortController();
+    download = { controller, de: input.de === true, pending: null };
     const files = await images.prepare(
       dir,
       tag,
       input.boot,
       (...args) => events.emit("step", ...args),
       code,
+      controller.signal,
     );
+    controller.signal.throwIfAborted();
     await plugin.same(state.serial);
     plan = { state, files, tag };
     return { mode: "ready", profile: selected.profile, ...state, tag };
@@ -184,7 +189,31 @@ else
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     win.on("close", (e) => {
-      if (busy) e.preventDefault();
+      if (!busy) return;
+      e.preventDefault();
+      const task = download;
+      if (!task || task.pending || task.controller.signal.aborted) return;
+      const { de } = task;
+      task.pending = dialog
+        .showMessageBox(win, {
+          type: "question",
+          defaultId: 0,
+          cancelId: 0,
+          buttons: de
+            ? ["Weiter herunterladen", "Abbrechen und beenden"]
+            : ["Continue downloading", "Cancel and quit"],
+          message: de ? "Download abbrechen?" : "Cancel download?",
+          detail: de
+            ? "Der laufende Download wird abgebrochen und die temporären Dateien werden gelöscht."
+            : "The download will stop and temporary files will be deleted.",
+        })
+        .then(({ response }) => {
+          if (response === 1) task.controller.abort();
+        })
+        .catch(() => {})
+        .finally(() => {
+          task.pending = null;
+        });
     });
     win.on("closed", () => cleanup().finally(() => app.quit()));
     let last = -1;
@@ -218,8 +247,16 @@ else
           partial: op === "install" || op === "unlock",
         };
       } finally {
+        // A download can finish while the confirmation dialog is still open.
+        if (download?.pending) await download.pending;
+        const quit = download?.controller.signal.aborted;
+        download = null;
+        if (quit) {
+          await cleanup().catch(() => {});
+        }
         busy = false;
         powerSaveBlocker.stop(id);
+        if (quit) win.close();
       }
     });
     win.loadFile(path.join(__dirname, "index.html"));

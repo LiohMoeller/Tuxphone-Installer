@@ -394,3 +394,165 @@ test("select a writable workspace with enough user-available space before downlo
   assert.equal(await create(), tmp);
   assert.equal(await createWorkspace("home", tmp, io, "win32", {}), tmp);
 });
+test("close during prepare can continue or abort; flashing stays protected", async (t) => {
+  const path = require("node:path"),
+    fsp = fs.promises;
+  const root = fs.mkdtempSync(
+    path.join(require("node:os").tmpdir(), "installer-close-"),
+  );
+  const electron = require.resolve("electron"),
+    old = require.cache[electron];
+  const frame = {},
+    dialogs = [],
+    ready = Promise.withResolvers();
+  let window,
+    closed = false;
+  class Window extends EventEmitter {
+    webContents = {
+      mainFrame: frame,
+      setWindowOpenHandler() {},
+      on() {},
+      send() {},
+    };
+    constructor() {
+      super();
+      window = this;
+    }
+    loadFile() {}
+    close() {
+      let blocked = false;
+      this.emit("close", {
+        preventDefault() {
+          blocked = true;
+        },
+      });
+      if (!blocked) {
+        closed = true;
+        this.emit("closed");
+      }
+    }
+  }
+  require.cache[electron] = {
+    loaded: true,
+    exports: {
+      BrowserWindow: Window,
+      app: {
+        requestSingleInstanceLock: () => true,
+        whenReady: () => Promise.resolve(),
+        getPath: () => root,
+        quit() {},
+      },
+      dialog: {
+        showMessageBox: async (_, options) => {
+          dialogs.push(options);
+          return { response: dialogs.length === 1 ? 0 : 1 };
+        },
+      },
+      ipcMain: { handle: (_, fn) => ready.resolve(fn) },
+      powerSaveBlocker: { start() {}, stop() {} },
+    },
+  };
+  t.after(() => {
+    delete require.cache[require.resolve("./main")];
+    if (old) require.cache[electron] = old;
+    else delete require.cache[electron];
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const mock = (obj, key, fn) => t.mock.method(obj, key, fn);
+  mock(require("./storage"), "createWorkspace", () =>
+    fsp.mkdtemp(path.join(root, "run-")),
+  );
+  const tag = "oneplus6-preview-78-1",
+    code = "enchilada",
+    profile = describe(profiles[0]);
+  const images = require("./image");
+  mock(images, "releases", async () => [{ tag, code }]);
+  const proto = TuxPhone.prototype;
+  mock(proto, "scan", async () => ({
+    mode: "fastboot",
+    serial: "test",
+    identified: true,
+    profile,
+  }));
+  mock(proto, "same", async () => {});
+  mock(proto, "checkProduct", async () => {});
+  mock(proto, "inspect", async () => ({ serial: "test", code, slot: "a" }));
+  mock(proto, "action__install", async () => {
+    window.close();
+    assert.equal(closed, false);
+    assert.equal(dialogs.length, 2);
+  });
+  const prep = mock(
+    images,
+    "prepare",
+    async (dir, tag, boot, progress, code, signal) => {
+      window.close();
+      window.close();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(signal.aborted, false);
+      return {};
+    },
+  );
+  require("./main");
+  const handler = await ready.promise;
+  const call = (op, options) => handler({ senderFrame: frame }, op, options);
+  const opts = { model: profile.name, boot: true, tag, de: true };
+  await call("scan");
+  await call("releases", opts);
+  assert.equal((await call("prepare", opts)).mode, "ready");
+  assert.deepEqual(dialogs[0].buttons, [
+    "Weiter herunterladen",
+    "Abbrechen und beenden",
+  ]);
+  assert.equal(dialogs[0].cancelId, 0);
+  assert.equal(
+    (await call("install", { confirm: "FLASH", backup: true })).mode,
+    "done",
+  );
+  prep.mock.restore();
+  // Hold the image response open after the first bytes reach disk.
+  const part = target(code).image + ".xz.part-00";
+  const started = Promise.withResolvers();
+  mock(globalThis, "fetch", async (url, { signal }) => {
+    if (url.endsWith("part-00")) {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new Uint8Array(8192));
+          signal.addEventListener("abort", () => c.error(signal.reason), {
+            once: true,
+          });
+          started.resolve(signal);
+        },
+      });
+      return { ok: true, url, body, headers: new Headers() };
+    }
+    return {
+      ok: true,
+      url,
+      text: async () =>
+        url.endsWith("parts.txt")
+          ? part
+          : "0".repeat(64) + "  " + target(code).image + ".xz",
+    };
+  });
+  const running = call("prepare", { ...opts, de: false });
+  const signal = await started.promise;
+  const partial = path.join(
+    root,
+    fs.readdirSync(root)[0],
+    target(code).image + ".xz",
+  );
+  for (
+    let attempt = 0;
+    attempt < 200 && !fs.statSync(partial, { throwIfNoEntry: false })?.size;
+    attempt++
+  )
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(fs.statSync(partial).size, 8192);
+  window.close();
+  await running;
+  assert.equal(dialogs.at(-1).message, "Cancel download?");
+  assert.equal(signal.aborted, true);
+  assert.equal(closed, true);
+  assert.deepEqual(fs.readdirSync(root), []);
+});
