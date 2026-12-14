@@ -1,129 +1,33 @@
-name: Continuous Integration
-
+name: TuxPhone Desktop
 on:
   push:
     branches: [master]
-  pull_request:
-    branches: [master]
-  release:
-    types:
-      - published
-
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
-  prerequisites:
-    name: Prerequisites
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v2
-        with:
-          cache: true
-      - run: pnpm audit --prod
-      - run: pnpm lint
-      - run: pnpm run docs
-
-  test:
-    name: Test ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
-
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v2
-        with:
-          cache: true
-
-      - run: pnpm test
-
-      - name: codecov.io
-        if: contains(runner.os, 'Linux')
-        uses: codecov/codecov-action@v6
-        with:
-          disable_search: true
-          files: coverage/lcov.info
-          verbose: true
-
   build:
-    name: Build ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
-
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v2
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          cache: true
-      - run: pnpm build
-      - name: build linux
-        if: contains(runner.os, 'Linux')
-        run: |
-          node ./build.js -o linux -p deb -a x64
-          node ./build.js -o linux -p AppImage -a x64
-      - name: build macOS
-        if: contains(runner.os, 'macOS')
-        run: |
-          node ./build.js -o darwin -p dmg -a x64
-      - name: build windows
-        if: contains(runner.os, 'Windows')
-        run: |
-          node ./build.js -o win32 -p portable -a x64
-      - name: archive artifacts
-        uses: actions/upload-artifact@v7
+          node-version: 24
+          architecture: x64
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
         with:
-          name: ubports-installer-${{ runner.os }}
+          name: TuxPhone-Installer-${{ runner.os }}-x64
+          if-no-files-found: error
           path: |
-            dist/*.deb
             dist/*.AppImage
+            dist/*.deb
             dist/*.dmg
             dist/*.exe
-      - name: upload release assets
-        if: github.event_name == 'release'
-        uses: actions/github-script@v8
-        with:
-          github-token: ${{secrets.GITHUB_TOKEN}}
-          script: |
-            const fs = require('fs');
-            const { repo: { owner, repo }} = context;
-            const tag = context.ref.replace("refs/tags/", "");
-            console.log("trying to upload to", owner, repo, tag);
-            const crypto = require('crypto');
-            const sha256sum = path => new Promise((resolve, reject) => {
-              const hash = crypto.createHash('sha256');
-              const stream = fs.createReadStream(path);
-              stream.on('error', reject);
-              stream.on('data', chunk => hash.update(chunk));
-              stream.on('end', () => resolve(hash.digest('hex')));
-            });
-            github.repos.getReleaseByTag({ owner, repo, tag })
-              .then(({data: {id: release_id}}) =>
-                Promise.all(
-                  fs.readdirSync('./dist/').filter(f =>
-                      f.match(/ubports-installer_*.*/) &&
-                      !f.includes("snap") &&
-                      !f.includes("blockmap")
-                    )
-                    .map(file =>
-                      github.repos.uploadReleaseAsset({
-                        owner, repo, release_id,
-                        name: file,
-                        data: fs.readFileSync(`./dist/${file}`)
-                      })
-                      .then(() => console.log("uploaded", file))
-                      .then(() => sha256sum(`./dist/${file}`))
-                      .then(data =>
-                        github.repos.uploadReleaseAsset({
-                          owner, repo, release_id, data,
-                          name: `${file}.sha256`
-                        })
-                      )
-                      .then(() => console.log("uploaded checksum for", file))
-                  )
-                )
-              )

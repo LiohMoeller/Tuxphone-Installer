@@ -1,0 +1,15 @@
+{
+  "name": "OnePlus 6",
+  "codename": "enchilada",
+  "aliases": [
+    "enchilada",
+    "oneplus6",
+    "oneplus6_global",
+    "a6000",
+    "a6003",
+    "oneplus a6000",
+    "oneplus a6003"
+  ],
+  "uboot": "https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive",
+  "sha256": "9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3"
+}

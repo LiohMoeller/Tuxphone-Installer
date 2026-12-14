@@ -1,0 +1,22 @@
+const { getAndroidToolPath } = require("android-tools-bin");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const paths = {
+  adb: getAndroidToolPath("adb", false),
+  fastboot: getAndroidToolPath("fastboot", false),
+  zip: require("7zip-bin").path7za,
+};
+for (const k in paths)
+  paths[k] = paths[k].replace(/app\.asar([\\/])/, "app.asar.unpacked$1");
+async function run(tool, args, timeout = 15000) {
+  const { stdout, stderr } = await promisify(execFile)(paths[tool], args, {
+    timeout,
+    windowsHide: true,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  const out = (stdout + "\n" + stderr).trim();
+  if (/FAILED|error:|unknown command|not found|no permissions/i.test(out))
+    throw Error(out.slice(-500));
+  return out;
+}
+module.exports = { paths, run };

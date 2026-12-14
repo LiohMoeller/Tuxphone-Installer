@@ -1,92 +1,28 @@
-![Continuous Integration](https://github.com/ubports/ubports-installer/workflows/Continuous%20Integration/badge.svg) [![snap](https://snapcraft.io//ubports-installer/badge.svg)](https://snapcraft.io/ubports-installer) [![codecov](https://codecov.io/gh/ubports/ubports-installer/branch/master/graph/badge.svg?token=cEneFUUbgt)](https://codecov.io/gh/ubports/ubports-installer/)
+# TuxPhone Installer
 
-# UBports Installer
+**Alpha · OnePlus 6 (enchilada) only · No hardware validation yet.** Installing or unlocking wipes all user data. A failed flash can leave the device unbootable. Back up externally and have a recovery image available. Do not use on a OnePlus 6T.
 
-Fear not! Installing [UBports](https://ubports.com) [Ubuntu Touch](https://ubuntu-touch.io) on your [device](https://devices.ubuntu-touch.io) is easy! Just download the UBports Installer package for your operating system and sit back and relax while your computer does all the rest. Installing third-party operating systems has never been so easy!
+![TuxPhone Installer in German](tuxphone/preview.png)
 
-|                                                                                   ![linux logo](https://i.ibb.co/CPq1pL9/linux.png) &nbsp; Linux                                                                                   | ![mac logo](https://i.ibb.co/Qn2NXq9/apple.png) &nbsp; macOS | ![windowslogo](https://i.ibb.co/RNk81kH/windows10.png) &nbsp; Windows |
-| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------: | :-------------------------------------------------------------------: |
-| [snap](https://snapcraft.io/ubports-installer) <br> `snap install ubports-installer` <br> [AppImage](https://devices.ubuntu-touch.io/installer?package=appimage) <br> [deb](https://devices.ubuntu-touch.io/installer?package=deb) | [dmg](https://devices.ubuntu-touch.io/installer?package=dmg) |     [exe](https://devices.ubuntu-touch.io/installer?package=exe)      |
+## Deutsch
 
-## Troubleshooting
+Dieser grafische Installer für [TuxPhone](https://github.com/LiohMoeller/Tuxphone) ist experimentell. **Entsperren und Installieren löschen alle Daten.** Ein abgebrochener Flash kann das Gerät unbrauchbar machen. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit. Nur für das OnePlus 6, kein 6T.
 
-Troubleshooting information can be found [in the docs](https://docs.ubports.com/en/latest/userguide/install.html). If you need help, you can join UBports' support channels on [telegram](https://t.me/WelcomePlus) or [matrix](https://matrix.to/#/!KwdniMNeTmClpgHkND:matrix.org?via=matrix.org&via=ubports.chat&via=disroot.org) or ask a question [in the forum](https://forums.ubports.com/) or on [askubuntu](https://askubuntu.com). If you believe that the UBports Installer is not working correctly, you can also [file a new issue](https://github.com/ubports/ubports-installer/issues/new) to help us solve the problem. Use the _Report a bug_ button directly in the installer to generate a template for a bugreport with all the important metadata automatically filled out.
+1. Schliesse genau ein Telefon an. Mit USB-Debugging erkennt der Installer Modell und Seriennummer per ADB. Bestätige den Zugriff am Telefon. Alternativ starte direkt in Fastboot (Lauter und Ein/Aus). Prüfe das tatsächliche Modell selbst, da Fastboot es nicht eindeutig meldet.
+2. Vergleiche die Seriennummer, bestätige das Modell und lass U-Boot bei der Erstinstallation ausgewählt. Bei gesperrtem Bootloader ist eine separate Bestätigung nötig. Aktiviere vorher die OEM-Entsperrung in Android.
+3. «Preview vorbereiten» lädt das aktuelle Image und prüft es. Plane mindestens 7 GB freien temporären Speicher für die aktuelle Preview ein. Bei entsperrtem Bootloader kannst du bis zur Zusammenfassung testen und dort abbrechen, ohne aufs Telefon zu schreiben.
+4. Prüfe den Zielslot am Gerät. Nur bei vollständigem Fastboot-Menü fortfahren. Erst nach FLASH und der letzten Rückfrage beginnt die Installation. Das Kabel bis zum Neustart angeschlossen lassen.
 
-## Config files
+Linux benötigt USB-Zugriffsrechte für ADB und Fastboot (z. B. android-sdk-platform-tools-common auf Debian/Ubuntu). Starte die Anwendung als normaler Benutzer. Windows kann einen passenden USB-Treiber benötigen. Bei unklaren Fastboot-Antworten abbrechen und USB-Verbindung sowie Energiespareinstellungen prüfen.
 
-By default, the Installer will always use the latest version of the [installation configuration files](https://github.com/ubports/installer-configs) available. Should you want to specify a custom config file, you can do that by starting the Installer with the `-f ./path/to/config.yml` argument. This can be used to test changes to the configuration or even to add new devices to the installer. The [structure of the config files is specified here](https://github.com/ubports/installer-configs#readme).
+## English
 
-## Logs
+Connect one device over authorized USB debugging or enter Fastboot directly. Check the physical model and serial. Fastboot alone cannot distinguish this model. Keep U-Boot selected for a first installation. Unlocking requires OEM unlocking in Android and a separate destructive confirmation. Prepare the latest preview with at least 7 GB of temporary space. On an unlocked phone you can stop at the summary without writing. Verify the slot and the full Fastboot menu before confirming FLASH and the final native dialog. Keep USB connected until reboot. Linux requires USB permissions for both modes. Windows may need a USB driver.
 
-If the installer runs into an error, it will usually present you with the option to create a bug report. It is always a good idea to make use of that feature, because that way the developers will almost always have all the information they need to help you. If you still have to look at the log file for some reason, you can find it in `~/.cache/ubports/ubports-installer.log` on linux (or `~/snap/ubports-installer/current/.cache/ubports/ubports-installer.log` if you're using the snap package). On Windows, it will be located at `%APPDATA%\ubports\ubports-installer.log` and on macOS you can find it under `$HOME/Library/Caches/ubports/ubports-installer.log`.
+## Development
 
-## Set up for development
+Use Node.js 24 and npm on x86-64. Run `npm ci`, `npm test`, then `npm start`. Run `npm run dist` for local packages. [CI builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) target AppImage, DEB, Windows NSIS and Intel macOS DMG. Unsigned development builds only. No automatic publication.
 
-Ensure you have properly installed [`nodejs`](https://nodejs.org/en/download/package-manager/) and [`pnpm`](https://pnpm.io/installation).
+This GPL-3.0-or-later fork uses the [UBports Installer](https://github.com/ubports/ubports-installer) plugin base, Electron packaging and UBports Android binaries. The dedicated wizard and device plugin live in tuxphone/. The original Ubuntu Touch interface and other upstream plugins remain in the source tree and are excluded from the application. The OnePlus 6 profile is the only enabled target. Additional devices need their own reviewed flashing procedure and hardware tests.
 
-```
-git clone https://github.com/ubports/ubports-installer.git
-cd ubports-installer
-
-pnpm install
-```
-
-### Run with pnpm
-
-```
-$ pnpm start -- -h
-Usage: pnpm start -- [-f <file>] [-v[v] [-d]
-
-UBports Installer (0.7.2-beta) source for linux
-GPL-3.0 UBports Foundation <info@ubports.com>
-The easy way to install Ubuntu Touch on UBports devices. A friendly cross-platform Installer for Ubuntu Touch. Just connect a supported device to your PC, follow the on-screen instructions and watch this awesome tool do all the rest.
-https://devices.ubuntu-touch.io
-
-Options:
-  -V, --version        output the version number
-  -f, --file <file>    Override the official config by loading a YAML local file
-  -v, --verbose        Print debugging information. Multiple -v options increase the verbosity
-  -d, --debug          Enable electron's web debugger to inspect the frontend (default: false)
-  --systemimage <url>  Set a custom systemimage server url (default:
-                       "https://system-image.ubports.com/")
-  -h, --help           display help for command
-```
-
-### Lint
-
-Before filing a PR, please make sure you follow our coding style by running `pnpm lint`.
-
-### Build packages
-
-```
-$ ./build.js --help
-Usage: ./build.js -o <os> -p <package> -a <arch> [options]
-
-Options:
-  -V, --version                output the version number
-  -o, --os <os>                Target operating system (darwin, win32, linux) (default: "linux")
-  -p, --package <package>      Target package (deb, snap, AppImage, dmg, portable, dir) (default: "dir")
-  -a, --arch <architecture>    Target architecture (armv7l, x64, ia32, arm64) (default: "x64")
-  -e, --extra-metadata [JSON]  extra data for package.json (default: "{}")
-  -h, --help                   output usage information
-```
-
-## Libraries
-
-The UBports Foundation maintains a various free- and open-source NPM libraries for the UBports Installer.
-
-| Package                  | Version                                                                                                             | Description                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `progressive-downloader` | [![version](https://shields.io/npm/v/progressive-downloader)](https://www.npmjs.com/package/progressive-downloader) | Parallel downloads and opportunistic checksum verification |
-| `promise-android-tools`  | [![version](https://shields.io/npm/v/promise-android-tools)](https://www.npmjs.com/package/promise-android-tools)   | Extensive wrapper for ADB, Fastboot, Heimdall              |
-| `android-tools-bin`      | [![version](https://shields.io/npm/v/android-tools-bin)](https://www.npmjs.com/package/android-tools-bin)           | Cross-platform binaries for ADB, Fastboot, Heimdall        |
-
-## License
-
-Original development by [Marius Gripsgård](http://mariogrip.com/) and [Johannah Sprinz](https://spri.nz). Copyright (C) 2017-2025 [UBports Foundation](https://ubports.com).
-
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License along with this program. If not, see <http://www.gnu.org/licenses/>.
+The installer verifies the split XZ against the release SHA256SUMS and the U-Boot binary against a pinned SHA-256. The release checksum is downloaded with the image and does not independently authenticate the publisher. The sparse GPT check verifies the primary header and table CRCs and enforces the 24 UTF-16 unit partition name limit. It does not validate the entire disk layout. Fastboot commands are bound to the selected serial. U-Boot targets only the verified active boot slot. The installer erases dtbo, writes userdata in 100 MB sparse transfers and requests a reboot only after success. It never queries getvar product. A successful write does not confirm a successful boot.

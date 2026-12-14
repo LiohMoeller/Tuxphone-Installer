@@ -1,0 +1,172 @@
+const fs = require("node:fs");
+const { crc32 } = require("node:zlib");
+const { createHash } = require("node:crypto");
+const path = require("node:path");
+const device = require("./device.json");
+
+const repository = "LiohMoeller/Tuxphone";
+const image = "Tuxphone-OnePlus6.img";
+function check(ok) {
+  if (!ok) throw Error("Invalid image / GPT");
+}
+function validate(file) {
+  const fd = fs.openSync(file, "r");
+  try {
+    let pos = 0;
+    function read(n) {
+      const b = Buffer.alloc(n);
+      check(fs.readSync(fd, b, 0, n, pos) === n);
+      pos += n;
+      return b;
+    }
+    const h = read(28),
+      bs = 4096,
+      cs = h.readUInt16LE(10);
+    pos = h.readUInt16LE(8);
+    check(
+      h.readUInt32LE() === 0xed26ff3a &&
+        h.readUInt16LE(4) === 1 &&
+        pos >= 28 &&
+        cs >= 12 &&
+        h.readUInt32LE(12) === bs,
+    );
+    const data = Buffer.alloc(Math.min(1048576, bs * h.readUInt32LE(16)));
+    let offset = 0;
+    for (let i = 0; i < h.readUInt32LE(20) && offset < data.length; i++) {
+      const c = read(cs),
+        kind = c.readUInt16LE(),
+        size = c.readUInt32LE(8) - cs;
+      const bytes = bs * c.readUInt32LE(4),
+        n = Math.min(bytes, data.length - offset);
+      check(bytes && [0xcac1, 0xcac2, 0xcac3].includes(kind));
+      check(size === (kind === 0xcac1 ? bytes : kind === 0xcac2 ? 4 : 0));
+      if (kind === 0xcac1) read(n).copy(data, offset);
+      if (kind === 0xcac2) data.fill(read(4), offset, offset + n);
+      offset += n;
+    }
+    const g = data.subarray(bs, bs * 2);
+    check(offset === data.length && g.toString("ascii", 0, 8) === "EFI PART");
+    const len = g.readUInt32LE(12),
+      expected = g.readUInt32LE(16);
+    g.writeUInt32LE(0, 16);
+    check(len >= 92 && len <= bs && crc32(g.subarray(0, len)) === expected);
+    const start = Number(g.readBigUInt64LE(72)) * bs,
+      count = g.readUInt32LE(80),
+      stride = g.readUInt32LE(84);
+    const end = start + count * stride;
+    check(start >= 2 * bs && count && stride >= 128 && end <= offset);
+    check(crc32(data.subarray(start, end)) === g.readUInt32LE(88));
+    let used = 0;
+    for (let p = start; p < end; p += stride) {
+      if (!data.subarray(p, p + 16).some(Boolean)) continue;
+      used++;
+      const name = data.toString("utf16le", p + 56, p + 128).split("\0")[0];
+      if (name.length > 24 || !name.isWellFormed())
+        throw Error("GPT name > 24 / UTF-16");
+    }
+    check(used);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+async function get(url) {
+  const r = await fetch(url, {
+    signal: AbortSignal.timeout(3600000),
+    headers: { "User-Agent": "TuxPhone-Installer" },
+  });
+  if (!r.ok || !r.url.startsWith("https://"))
+    throw Error("Download HTTP " + r.status);
+  return r;
+}
+async function latest() {
+  const r = await (
+    await get("https://api.github.com/repos/" + repository + "/releases/latest")
+  ).json();
+  if (r.draft || r.prerelease || !/^oneplus6-preview-\d+-\d+$/.test(r.tag_name))
+    throw Error("No OnePlus 6 preview");
+  return r.tag_name;
+}
+function parts(s) {
+  const list = s.trim().split(/\r?\n/);
+  check(
+    list.length <= 100 &&
+      list.every(
+        (f, i) => f === image + ".xz.part-" + String(i).padStart(2, "0"),
+      ),
+  );
+  return list;
+}
+async function prepare(dir, tag, boot, progress) {
+  const base =
+    "https://github.com/" + repository + "/releases/download/" + tag + "/";
+  const list = parts(await (await get(base + "parts.txt")).text());
+  const sum = (await (await get(base + "SHA256SUMS")).text())
+    .trim()
+    .match(/^([0-9a-f]{64})  Tuxphone-OnePlus6\.img\.xz$/);
+  check(sum);
+  const file = path.join(dir, image),
+    archive = file + ".xz",
+    loader = path.join(dir, "u-boot-oneplus-enchilada.img");
+  const hash = createHash("sha256");
+  for (const [i, part] of list.entries()) {
+    const response = await get(base + part);
+    let total = 0,
+      size = Number(response.headers.get("content-length"));
+    await require("node:stream/promises").pipeline(
+      response.body,
+      async function* (source) {
+        for await (const chunk of source) {
+          total += chunk.length;
+          hash.update(chunk);
+          progress(
+            "download",
+            Math.floor((70 * (i + (size ? total / size : 0))) / list.length),
+          );
+          yield chunk;
+        }
+      },
+      fs.createWriteStream(archive, { flags: i ? "a" : "wx" }),
+    );
+  }
+  if (hash.digest("hex") !== sum[1]) throw Error("SHA-256 mismatch");
+  progress("extract", 71);
+  // Explicit output filename, even if an archive supplies a different name.
+  await extract(archive, file, []);
+  validate(file);
+  if (boot) {
+    progress("loader", 78);
+    const zip = path.join(dir, "uboot.zip");
+    await require("node:stream/promises").pipeline(
+      (await get(device.uboot)).body,
+      fs.createWriteStream(zip, { flags: "wx" }),
+    );
+    await extract(zip, loader, ["binaries/" + path.basename(loader)]);
+    const digest = createHash("sha256");
+    for await (const chunk of fs.createReadStream(loader)) digest.update(chunk);
+    if (digest.digest("hex") !== device.sha256)
+      throw Error("U-Boot SHA-256 mismatch");
+  }
+  return { file, loader };
+}
+async function extract(source, target, entries) {
+  const proc = require("node:child_process").spawn(
+    require("./tools").paths.zip,
+    ["e", "-so", "-bd", "-y", source, ...entries],
+    { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+  );
+  const done = require("node:events").once(proc, "close");
+  try {
+    const [[status]] = await Promise.all([
+      done,
+      require("node:stream/promises").pipeline(
+        proc.stdout,
+        fs.createWriteStream(target, { flags: "wx" }),
+      ),
+    ]);
+    check(status === 0);
+  } catch (e) {
+    proc.kill();
+    throw e;
+  }
+}
+module.exports = { validate, latest, prepare, parts, extract };
