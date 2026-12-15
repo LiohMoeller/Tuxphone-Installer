@@ -1,6 +1,7 @@
 const $ = (q) => document.querySelector(q);
 const { languages, resolveLocale, translate, errorText, versionLabel } = installerI18n;
-let locale = resolveLocale(window.installer.locale || navigator.language);
+let systemLocale = resolveLocale(window.installer.locale || navigator.language);
+let locale = systemLocale;
 const tr = (key, params) => translate(locale, key, params);
 let current = { mode: "connect" };
 const languageSelect = $("#language");
@@ -13,8 +14,9 @@ const languageOptions = languages.map(language => {
   option.lang = language.id;
   option.textContent = language.label;
   option.onclick = () => {
-    if (locale !== language.id && current.mode === "fastboot") delete current.model;
-    locale = language.id;
+    const nextLocale = resolveLocale(language.id, systemLocale);
+    if (locale !== nextLocale && current.mode === "fastboot") delete current.model;
+    locale = nextLocale;
     closeLanguage(true);
     render(current);
   };
@@ -93,8 +95,9 @@ function render(s) {
     logBox = null;
   }
   document.documentElement.lang = locale;
-  languageSelect.querySelector("span").textContent = languages.find(l => l.id === locale).label;
-  for (const option of languageOptions) option.setAttribute("aria-checked", String(option.dataset.language === locale));
+  const languageId = locale.split("-")[0];
+  languageSelect.querySelector("span").textContent = languages.find(l => l.id === languageId).label;
+  for (const option of languageOptions) option.setAttribute("aria-checked", String(option.dataset.language === languageId));
   languageSelect.disabled = mode === "busy";
   languageSelect.setAttribute("aria-label", tr("language") + ": " + languageSelect.textContent);
   if (mode === "busy") closeLanguage();

@@ -721,29 +721,27 @@ const installerI18n = (() => {
       stable: "安定版",
     },
   };
-  // The first entry per language is its default for other regions.
+  // First region per language is the fallback for unsupported regions.
   const languages = [
-    { id: "de-DE", label: "Deutsch (Deutschland)" },
-    { id: "de-CH", label: "Deutsch (Schweiz)" },
-    { id: "de-AT", label: "Deutsch (Österreich)" },
-    { id: "en-US", label: "English (US)" },
-    { id: "en-GB", label: "English (UK)" },
-    { id: "fr-FR", label: "Français (France)" },
-    { id: "fr-CH", label: "Français (Suisse)" },
-    { id: "it-IT", label: "Italiano (Italia)" },
-    { id: "it-CH", label: "Italiano (Svizzera)" },
-    { id: "es-ES", label: "Español" },
-    { id: "nl-NL", label: "Nederlands" },
-    { id: "pt-BR", label: "Português (Brasil)" },
-    { id: "ja-JP", label: "日本語" },
+    { id: "de", label: "Deutsch", regions: ["DE", "CH", "AT"] },
+    { id: "en", label: "English", regions: ["US", "GB"] },
+    { id: "fr", label: "Français", regions: ["FR", "CH"] },
+    { id: "it", label: "Italiano", regions: ["IT", "CH"] },
+    { id: "es", label: "Español", regions: ["ES"] },
+    { id: "nl", label: "Nederlands", regions: ["NL"] },
+    { id: "pt", label: "Português", regions: ["BR"] },
+    { id: "ja", label: "日本語", regions: ["JP"] },
   ];
+  const locales = languages.flatMap(({ id, regions }) =>
+    regions.map(region => id + "-" + region)
+  );
   function resolveLocale(value, system) {
     if (typeof value !== "string") return "en-US";
     try {
       let { language, region } = new Intl.Locale(value.split(/[.@]/)[0].replaceAll("_", "-"));
       if (!region && system) region = new Intl.Locale(system.replaceAll("_", "-").split(".")[0]).region;
-      return languages.find(l => l.id === language + "-" + region)?.id ??
-        languages.find(l => l.id.startsWith(language + "-"))?.id ?? "en-US";
+      return locales.find(id => id === language + "-" + region) ??
+        locales.find(id => id.startsWith(language + "-")) ?? "en-US";
     } catch {
       return "en-US";
     }
@@ -778,6 +776,6 @@ const installerI18n = (() => {
     };
     return { buttons: [tr("cancel"), tr(action + "Action")], detail: tr(action + "Detail") };
   }
-  return { catalogs, languages, resolveLocale, translate, dialogText, versionLabel, errorText };
+  return { catalogs, languages, locales, resolveLocale, translate, dialogText, versionLabel, errorText };
 })();
 if (typeof module !== "undefined") module.exports = installerI18n;

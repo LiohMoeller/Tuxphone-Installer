@@ -47,11 +47,17 @@ async function main() {
   assert.equal(await evaluate("typeof window.installer.call"), "function");
   assert.deepEqual(
     await evaluate("Array.from(document.querySelectorAll('#language-menu button'), o => o.dataset.language)"),
-    ids,
+    ["de","en","fr","it","es","nl","pt","ja"],
+  );
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelectorAll('#language-menu button'), o => o.textContent)"),
+    ["Deutsch","English","Français","Italiano","Español","Nederlands","Português","日本語"],
   );
   assert.ok(await evaluate(`(() => {
     const menu = document.querySelector("#language-menu");
     const picker = document.querySelector("#language");
+    // Exercise overflow even when all eight entries fit at the default height.
+    menu.style.maxHeight = "220px";
     picker.click();
     menu.dispatchEvent(new KeyboardEvent("keydown", {key:"End"}));
     const ok = menu.scrollHeight > menu.clientHeight && menu.scrollTop > 0 &&
@@ -61,11 +67,14 @@ async function main() {
       getComputedStyle(menu).borderRadius === getComputedStyle(picker).borderRadius &&
       parseFloat(getComputedStyle(menu).borderRadius) > 0;
     menu.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}));
+    menu.style.removeProperty("max-height");
     return ok && menu.hidden && document.activeElement === picker;
   })()`));
-  for (const [i, language] of ids.entries()) {
-    const previous = ids[(i + ids.length - 1) % ids.length];
+  for (const language of ids) {
+    const id = language.split("-")[0];
+    const previous = id === "de" ? "en" : "de";
     const result = await evaluate(`(() => {
+      systemLocale = installerI18n.resolveLocale("${language}");
       const choose = id => {
         document.querySelector("#language").click();
         document.querySelector('[data-language="' + id + '"]').click();
@@ -81,7 +90,7 @@ async function main() {
         input.value = value;
         input.dispatchEvent(new Event("input"));
         if (document.querySelector("footer button:last-child").disabled) throw Error(mode);
-        choose("${language}");
+        choose("${id}");
         if (document.querySelector('input[type=text]').value ||
             !document.querySelector("footer button:last-child").disabled ||
             (mode === "ready" && document.querySelector("input[type=checkbox]").checked))
@@ -94,7 +103,7 @@ async function main() {
       render({mode:"connect"});
       return {warnings, date, selected:document.querySelector('[aria-checked=true]').dataset.language};
     })()`);
-    assert.equal(result.selected, language);
+    assert.equal(result.selected, id);
     assert.deepEqual(result.warnings, ["wipe","eraseAll"].map(key => translate(language, key)));
     assert.equal(result.date, new Date("2026-04-05T12:00:00Z").toLocaleDateString(language, {dateStyle:"long"}));
     const expected = language.startsWith("de") ? "Telefon verbinden" :

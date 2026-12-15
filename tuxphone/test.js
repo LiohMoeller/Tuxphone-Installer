@@ -574,9 +574,9 @@ test("stream both output channels and preserve the command result", async (t) =>
   assert.equal(lines.at(-1),"FAILED");
 });
 
-const { languages, resolveLocale, catalogs, translate, dialogText, errorText } = require("./i18n");
+const { languages, locales, resolveLocale, catalogs, translate, dialogText, errorText } = require("./i18n");
 test("system locale, POSIX names, regional and unsupported fallbacks", () => {
-  for (const { id } of languages) {
+  for (const id of locales) {
     assert.equal(resolveLocale(id), id);
     assert.equal(resolveLocale(id.toLowerCase().replace("-", "_") + ".UTF-8"), id);
   }
@@ -591,7 +591,7 @@ test("system locale, POSIX names, regional and unsupported fallbacks", () => {
   assert.match(translate("de-AT","usb"), /Schließe/);
   assert.match(translate("en-GB","device"), /authorisation/);
 });
-for (const { id } of languages) {
+for (const id of locales) {
   test(id + " complete translations, placeholders and native warnings", () => {
     const strings = catalogs[id.split("-")[0]];
     assert.deepEqual(Object.keys(strings).sort(), Object.keys(catalogs.en).sort());
@@ -611,3 +611,16 @@ for (const { id } of languages) {
     assert.equal(errorText(id,"SHA-256 mismatch"), strings.hash);
   });
 }
+
+test("eight picker entries preserve all supported system regions", () => {
+  assert.deepEqual(languages.map(l => l.id), ["de","en","fr","it","es","nl","pt","ja"]);
+  assert.equal(locales.length, 13);
+  for (const locale of locales) {
+    const language = locale.split("-")[0];
+    assert.equal(resolveLocale(language, locale), locale);
+  }
+  assert.equal(resolveLocale("de", "fr-CH"), "de-CH");
+  assert.equal(resolveLocale("fr", "de-CH"), "fr-CH");
+  assert.equal(resolveLocale("en", "de-CH"), "en-US");
+  assert.equal(resolveLocale("pt", "en-GB"), "pt-BR");
+});
