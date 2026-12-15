@@ -1,8 +1,8 @@
 const $ = (q) => document.querySelector(q);
-const languages = [
-  { id: "de", label: "Deutsch", locale: "de_DE.UTF-8" },
-  { id: "en", label: "English (US)", locale: "en_US.UTF-8" },
-];
+const { languages, resolveLocale, translate, errorText, versionLabel } = installerI18n;
+let locale = resolveLocale(window.installer.locale || navigator.language);
+const tr = (key, params) => translate(locale, key, params);
+let current = { mode: "connect" };
 const languageSelect = $("#language");
 const languageMenu = $("#language-menu");
 const languageOptions = languages.map(language => {
@@ -13,7 +13,8 @@ const languageOptions = languages.map(language => {
   option.lang = language.id;
   option.textContent = language.label;
   option.onclick = () => {
-    de = language.id === "de";
+    if (locale !== language.id && current.mode === "fastboot") delete current.model;
+    locale = language.id;
     closeLanguage(true);
     render(current);
   };
@@ -48,50 +49,6 @@ languageMenu.onkeydown = e => {
 document.addEventListener("pointerdown", e => {
   if (!e.target.closest(".language-picker")) closeLanguage();
 });
-let de = navigator.language.startsWith("de"),
-  current = { mode: "connect" };
-const tr = (a, b) => (de ? a : b);
-const messages = {
-  noSpace: [
-    "Für den Download und das Entpacken ist zu wenig Platz frei. Stelle auf deinem Computer mindestens 7 GB für temporäre Dateien bereit und versuche es erneut.",
-    "Not enough space to download and extract the image. Make at least 7 GB available for temporary files on your computer and try again.",
-  ],
-  empty: [
-    "Keine passenden Versionen für dieses Modell auf GitHub gefunden.",
-    "No matching releases for this model on GitHub.",
-  ],
-  selection: [
-    "Bitte lade die Versionsliste erneut.",
-    "Reload the list of versions.",
-  ],
-  device: [
-    "Verbinde genau ein Gerät. Prüfe das USB-Kabel, die USB-Berechtigungen und gegebenenfalls die ADB-Freigabe.",
-    "Connect exactly one device. Check cable, USB permissions and ADB authorization.",
-  ],
-  model: [
-    "Die Gerätekennung ist unbekannt oder widersprüchlich.",
-    "Unknown or conflicting device identifiers.",
-  ],
-  unavailable: [
-    "Für dieses Modell ist noch keine Installation verfügbar.",
-    "Installation is not yet available for this model.",
-  ],
-  changed: ["Gerät oder Slot hat sich geändert.", "Device or slot changed."],
-  reply: [
-    "Fastboot hat keine eindeutige Antwort geliefert. Prüfe das Menü am Telefon.",
-    "Ambiguous Fastboot reply. Check the phone menu.",
-  ],
-  download: ["System herunterladen", "Downloading system"],
-  extract: [
-    "Image entpacken",
-    "Extracting image",
-  ],
-  loader: ["U-Boot laden und prüfen", "Downloading and verifying U-Boot"],
-  boot: ["U-Boot schreiben", "Writing U-Boot"],
-  erase: ["dtbo löschen", "Erasing dtbo"],
-  system: ["System schreiben", "Writing system"],
-  restart: ["Telefon neu starten", "Restarting phone"],
-};
 function add(parent, tag, text, cls) {
   const e = document.createElement(tag);
   e.textContent = text;
@@ -135,13 +92,13 @@ function render(s) {
     logResize.disconnect();
     logBox = null;
   }
-  document.documentElement.lang = tr("de", "en");
-  languageSelect.querySelector("span").textContent = languages.find(l => l.id === (de ? "de" : "en")).label;
-  for (const option of languageOptions) option.setAttribute("aria-checked", String(option.dataset.language === (de ? "de" : "en")));
+  document.documentElement.lang = locale;
+  languageSelect.querySelector("span").textContent = languages.find(l => l.id === locale).label;
+  for (const option of languageOptions) option.setAttribute("aria-checked", String(option.dataset.language === locale));
   languageSelect.disabled = mode === "busy";
-  languageSelect.setAttribute("aria-label", tr("Sprache", "Language") + ": " + languageSelect.textContent);
+  languageSelect.setAttribute("aria-label", tr("language") + ": " + languageSelect.textContent);
   if (mode === "busy") closeLanguage();
-  $("nav").setAttribute("aria-label", tr("Installation", "Installation steps"));
+  $("nav").setAttribute("aria-label", tr("steps"));
   $("main").scrollTop = 0;
   for (const el of ["nav", "section", "footer"]) $(el).replaceChildren();
   const i =
@@ -152,10 +109,7 @@ function render(s) {
         : mode === "releases" || ["prepare", "releases"].includes(s.op)
           ? 1
           : 0;
-  tr(
-    ["Gerät verbinden", "Version wählen", "Installieren", "Fertig"],
-    ["Connect device", "Select version", "Install", "Done"],
-  ).forEach((v, n) => {
+  [tr("connect"), tr("select"), tr("install"), tr("done")].forEach((v, n) => {
     const step = add(
       "nav",
       "span",
@@ -166,51 +120,32 @@ function render(s) {
     if (n === i) step.setAttribute("aria-current", "step");
   });
   const title = (text) => add("section", "h1", text);
-  const back = () => button(tr("Zurück", "Back"), () => call("scan"), "back");
+  const back = () => button(tr("back"), () => call("scan"), "back");
   if (mode === "connect") {
-    title(tr("Telefon verbinden", "Connect your phone"));
+    title(tr("heading"));
     line(
-      tr(
-        "Schliesse ein einziges Telefon per USB an. Aktiviere unter Android USB-Debugging und bestätige den Zugriff am Telefon.",
-        "Connect just one phone via USB. Enable USB debugging in Android and allow access on the phone.",
-      ),
+      tr("usb"),
     );
     line(
-      tr(
-        "In Fastboot prüft der Installer die Produktkennung.",
-        "In Fastboot, the installer checks the product identifier.",
-      ),
+      tr("check"),
     );
     line(
-      tr(
-        "Alpha für OnePlus 6 und Pixel 3a (kein 6T oder XL). Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.",
-        "Alpha for OnePlus 6 and Pixel 3a (no 6T or XL). Back up your data externally and keep a recovery image ready.",
-      ),
+      tr("alpha"),
       "warn",
     );
-    button(tr("Modelle", "Models"), () => call("profiles"), "refresh models");
-    button(tr("Gerät erkennen", "Detect device"), () => call("scan"));
+    button(tr("models"), () => call("profiles"), "refresh models");
+    button(tr("detect"), () => call("scan"));
   } else if (mode === "profiles" || mode === "choose") {
     const choose = mode === "choose";
     title(
       choose
-        ? tr("Modell wählen", "Select model")
-        : tr("Gerätemodelle", "Device profiles"),
+        ? tr("choose")
+        : tr("profiles"),
     );
     line(
       choose
-        ? tr(
-            "Fastboot · " +
-              s.platform.toUpperCase() +
-              " · Prüfe das Modell am Telefon.",
-            "Fastboot · " +
-              s.platform.toUpperCase() +
-              " · Verify the physical model.",
-          )
-        : tr(
-            "Für die vorgemerkten Modelle ist noch kein Flash-Paket freigegeben.",
-            "Models marked as planned have no approved installation package yet.",
-          ),
+        ? tr("verify", { platform: s.platform.toUpperCase() })
+        : tr("plannedInfo"),
     );
     const list = add("section", "div", "", "profiles");
     for (const p of s.profiles) {
@@ -221,72 +156,54 @@ function render(s) {
       detail.textContent = p.codename + " · " + p.platform;
       name.append(detail);
       const state = document.createElement("span");
-      state.textContent = p.available ? "Alpha" : tr("Vorgemerkt", "Planned");
+      state.textContent = p.available ? "Alpha" : tr("planned");
       if (p.available) state.className = "available";
       row.append(name, state);
       if (choose) row.onclick = () => call("select", { codename: p.codename });
       list.append(row);
     }
-    button(tr("Zurück", "Back"), () => render({ mode: "connect" }), "back");
+    button(tr("back"), () => render({ mode: "connect" }), "back");
   } else if (mode === "unavailable") {
     title(s.profile.name);
     line(s.profile.codename + " · " + s.profile.platform);
     line(
-      tr(
-        "Für dieses Modell fehlt noch ein freigegebenes Flash-Paket mit passender Startsoftware. Das Telefon bleibt unverändert.",
-        "This model still needs an approved installation package and compatible boot software. Your phone has not been changed.",
-      ),
+      tr("missing"),
     );
-    button(tr("Zurück", "Back"), () => render({ mode: "connect" }), "back");
+    button(tr("back"), () => render({ mode: "connect" }), "back");
   } else if (mode === "adb") {
     title(s.profile.name);
     line(
-      tr(
-        "Über Android erkannt. Starte ins Fastboot-Menü und klicke dort erneut auf «Gerät erkennen».",
-        "Detected via Android. Reboot to Fastboot and select Detect device again.",
-      ),
+      tr("android"),
     );
-    button(tr("In Fastboot starten", "Reboot to Fastboot"), () => call("adb"));
+    button(tr("reboot"), () => call("adb"));
   } else if (mode === "fastboot") {
     const name = s.profile.name;
     title(name);
     line(
       s.identified
-        ? tr("Erkannt über ", "Detected via ") +
+        ? tr("via") +
             (s.source === "adb" ? "ADB" : "Fastboot") +
             " · " +
             s.profile.codename
-        : tr(
-            "Modell manuell gewählt. Prüfe das Gerät.",
-            "Model selected manually. Check your phone.",
-          ),
+        : tr("manual"),
     );
     const excluded =
       s.profile.codename === "sargo" ? "Pixel 3a XL" : "OnePlus 6T";
     line(
-      tr(
-        "Gib «" + name + "» ein. Das " + excluded + " wird nicht unterstützt.",
-        "Type “" + name + "”. The " + excluded + " is unsupported.",
-      ),
+      tr("typeModel", { name, excluded }),
     );
     const model = field(name);
     model.value = s.model ?? "";
     const boot = box(
-      tr(
-        "U-Boot installieren (Erstinstallation)",
-        "Install U-Boot (first installation)",
-      ),
+      tr("uboot"),
       s.boot ?? true,
     );
     boot.onchange = () => (s.boot = boot.checked);
     line(
-      tr(
-        "Nur abwählen, wenn dieselbe U-Boot-Version bereits installiert ist. Die Vorbereitung schreibt nichts auf das Telefon.",
-        "Uncheck only if the same U-Boot is already installed. Preparation does not write to your phone.",
-      ),
+      tr("skipBoot"),
     );
     back();
-    const next = button(tr("Version wählen", "Select version"), () =>
+    const next = button(tr("select"), () =>
       call("releases", { model: model.value, boot: boot.checked }),
     );
     model.oninput = () => {
@@ -295,26 +212,17 @@ function render(s) {
     };
     model.oninput();
   } else if (mode === "releases") {
-    title(tr("Version wählen", "Select version"));
+    title(tr("select"));
     line(
-      tr(
-        "Welche Version möchtest du auf dem " +
-          s.profile.name +
-          " installieren?",
-        "Which version would you like to install on your " +
-          s.profile.name +
-          "?",
-      ),
+      tr("version", { name: s.profile.name }),
     );
     const select = add("section", "select", "");
-    select.setAttribute("aria-label", tr("Version wählen", "Select version"));
+    select.setAttribute("aria-label", tr("select"));
     for (const [i, v] of s.versions.entries()) {
-      const label = v.tag
-        .replace(/^oneplus6-preview-/, "Preview ")
-        .replace(/^oneplus6-stable-/, "Stable ");
+      const label = versionLabel(locale, v.tag);
       select.add(
         new Option(
-          label + (i === 0 ? tr(" · Empfohlen", " · Recommended") : ""),
+          label + (i === 0 ? tr("recommended") : ""),
           v.tag,
         ),
       );
@@ -325,12 +233,12 @@ function render(s) {
     const refresh = add(
       ".meta",
       "button",
-      tr("Aktualisieren", "Refresh"),
+      tr("refresh"),
       "refresh",
     );
     refresh.onclick = () =>
       call("releases", { model: s.profile.name, boot: s.boot });
-    add("section", "strong", tr("Neu in dieser Version", "What's new"));
+    add("section", "strong", tr("news"));
     const notes = add("section", "div", "", "notes");
     notes.tabIndex = 0;
     select.onchange = () => {
@@ -338,11 +246,11 @@ function render(s) {
       const version = s.versions[select.selectedIndex];
       const published = new Date(version.published);
       date.dateTime = published.toISOString();
-      date.textContent = published.toLocaleDateString(tr("de-CH", "en-GB"), {
+      date.textContent = published.toLocaleDateString(locale, {
         dateStyle: "long",
       });
       const blocks = version.notes.split(/^## (Deutsch|English)\s*$/m);
-      const index = blocks.indexOf(tr("Deutsch", "English"));
+      const index = blocks.indexOf(locale.startsWith("de-") ? "Deutsch" : "English");
       const local = index > 0 ? blocks[index + 1] : version.notes;
       const changes = local.split(/^### (?:Änderungen|Changes)\s*$/im);
       notes.textContent =
@@ -350,70 +258,55 @@ function render(s) {
           .trim()
           .replace(/^#{1,6} /gm, "")
           .replace(/^- /gm, "• ") ||
-        tr("Keine Versionshinweise vorhanden.", "No release notes available.");
+        tr("noNotes");
       notes.scrollTop = 0;
     };
     select.onchange();
     const data = { model: s.profile.name, boot: s.boot };
     back();
-    button(tr("Weiter", "Next"), () =>
-      call("prepare", { ...data, de, tag: select.value }),
+    button(tr("next"), () =>
+      call("prepare", { ...data, locale, tag: select.value }),
     );
   } else if (mode === "locked") {
-    title(tr("Bootloader gesperrt", "Bootloader locked"));
+    title(tr("locked"));
     line(
-      tr(
-        "Aktiviere die OEM-Entsperrung in den Android-Entwickleroptionen. Gib UNLOCK ein und bestätige anschliessend am Telefon.",
-        "Enable OEM unlocking in Android developer options. Type UNLOCK and then confirm on the phone.",
-      ),
+      tr("enable"),
     );
     line(
-      tr(
-        "Auch das Entsperren löscht alle Daten. Vorher sichern!",
-        "Unlocking also wipes all data. Back up first!",
-      ),
+      tr("wipe"),
       "warn",
     );
     const confirm = field("UNLOCK");
     back();
     const unlock = button(
-      tr("Entsperrung prüfen", "Review unlock"),
-      () => call("unlock", { de, confirm: confirm.value }),
+      tr("reviewUnlock"),
+      () => call("unlock", { locale, confirm: confirm.value }),
       "danger",
     );
     unlock.disabled = true;
     confirm.oninput = () => (unlock.disabled = confirm.value !== "UNLOCK");
   } else if (mode === "unlocked") {
-    title(tr("Entsperrung angefordert", "Unlock requested"));
+    title(tr("requested"));
     line(
-      tr(
-        "Folge den Hinweisen auf dem Telefon und starte es wieder in Fastboot. Prüfe den Entsperrstatus erneut.",
-        "Follow the prompts on the phone and return to Fastboot. Check the unlock status again.",
-      ),
+      tr("follow"),
     );
-    button(tr("Erneut erkennen", "Detect again"), () => call("scan"));
+    button(tr("again"), () => call("scan"));
   } else if (mode === "ready") {
-    title(tr("Installation bestätigen", "Confirm installation"));
+    title(tr("confirm"));
     line(s.profile.name + " · " + s.tag.replace(/^oneplus6-/, ""));
     line(
-      tr(
-        "Alle Daten auf dem Telefon werden gelöscht. Prüfe das Modell und das Fastboot-Menü.",
-        "All data on the phone will be erased. Check the model and the Fastboot menu.",
-      ),
+      tr("eraseAll"),
       "warn",
     );
     const backup = box(
-      tr(
-        "Daten gesichert und Gerät geprüft",
-        "Data backed up and phone verified",
-      ),
+      tr("backup"),
     );
-    const confirm = field(tr("FLASH eingeben", "Type FLASH"));
+    const confirm = field(tr("typeFlash"));
     back();
     const go = button(
-      tr("Installation prüfen", "Review installation"),
+      tr("reviewInstall"),
       () =>
-        call("install", { de, backup: backup.checked, confirm: confirm.value }),
+        call("install", { locale, backup: backup.checked, confirm: confirm.value }),
       "danger",
     );
     go.disabled = true;
@@ -425,48 +318,39 @@ function render(s) {
     spinner.alt = "";
     title(
       s.op === "releases"
-        ? tr("Versionen von GitHub laden …", "Loading GitHub releases …")
+        ? tr("loading")
         : s.op === "unlock"
-          ? tr("Am Telefon bestätigen", "Confirm on phone")
-          : tr("Gerät wird geprüft …", "Checking phone …"),
+          ? tr("onPhone")
+          : tr("checking"),
     );
     add("section", "progress", "").max = 100;
     line(
       s.op === "prepare"
-        ? tr(
-            "Lass das USB-Kabel angeschlossen. Der Download kann mehrere Minuten dauern.",
-            "Keep the USB cable connected. The download may take several minutes.",
-          )
-        : tr(
-            "Lass das USB-Kabel angeschlossen.",
-            "Keep the USB cable connected.",
-          ),
+        ? tr("wait")
+        : tr("cable"),
     );
   } else if (mode === "done") {
-    title(tr("Telefon startet neu", "Phone restarting"));
+    title(tr("restarting"));
     line(
-      tr(
-        "Fastboot hat den Schreibvorgang bestätigt. Beim ersten Start kann das Telefon nochmals neu starten. Warte, bis die Einrichtung erscheint.",
-        "Fastboot confirmed the write. The phone may reboot again during first startup. Wait for setup to appear.",
-      ),
+      tr("success"),
     );
-    button(tr("Beenden", "Quit"), () => window.close());
+    button(tr("quit"), () => window.close());
   } else {
-    title(tr("Vorgang gestoppt", "Operation stopped"));
+    title(tr("stopped"));
     if (s.partial)
       line(
-        tr(
-          "Das Gerät ist möglicherweise teilweise beschrieben. Prüfe den Zustand vor einem Neustart.",
-          "The phone may be partially written. Check its state before rebooting.",
-        ),
+        tr("partial"),
         "warn",
       );
     line(
-      Object.hasOwn(messages, s.reason) ? tr(...messages[s.reason]) : s.reason,
+      errorText(locale, s.reason),
     );
-    button(tr("Erneut erkennen", "Detect again"), () => call("scan"));
+    button(tr("again"), () => call("scan"));
   }
-  if (logBox) attachLog(mode === "error" || !logBox.hidden);
+  if (logBox) {
+    logBox.setAttribute("aria-label", tr("log"));
+    attachLog(mode === "error" || !logBox.hidden);
+  }
 }
 
 function attachLog(open) {
@@ -475,7 +359,7 @@ function attachLog(open) {
   $("section").append(logBox);
   function expand(show) {
     toggle.setAttribute("aria-expanded", String(show));
-    toggle.textContent = show ? tr("Details ausblenden", "Hide details") : tr("Details anzeigen", "Show details");
+    toggle.textContent = show ? tr("hide") : tr("show");
     logBox.hidden = !show;
     if (show) {
       // The window can shrink before ResizeObserver delivers its first entry.
@@ -515,9 +399,9 @@ window.installer.progress((key, n) => {
     logResize.observe(logBox);
     logBox.tabIndex = 0;
     logBox.setAttribute("role", "log");
-    logBox.setAttribute("aria-label", tr("Installationsprotokoll", "Installation log"));
+    logBox.setAttribute("aria-label", tr("log"));
   }
-  $("h1").textContent = tr(...messages[key]);
+  $("h1").textContent = tr(key);
   $("progress").value = n;
 });
 render(current);

@@ -8,6 +8,7 @@ const {
 const fs = require("node:fs/promises"),
   path = require("node:path");
 const { profiles, describe, requireInstaller } = require("./profiles");
+const { dialogText, versionLabel, resolveLocale } = require("./i18n");
 const images = require("./image");
 const { createWorkspace } = require("./storage");
 const events = new (require("node:events").EventEmitter)();
@@ -66,18 +67,13 @@ async function action(op, input = {}) {
     selected.locked &&
     input.confirm === "UNLOCK"
   ) {
-    const de = input.de === true;
+    const locale = resolveLocale(input.locale);
     const answer = await dialog.showMessageBox(win, {
       type: "warning",
       defaultId: 0,
       cancelId: 0,
-      buttons: de
-        ? ["Abbrechen", "Entsperren und Daten löschen"]
-        : ["Cancel", "Unlock and erase data"],
+      ...dialogText(locale, "unlock"),
       message: name + " · " + code,
-      detail: de
-        ? "Die Entsperrung löscht alle Daten. Bestätige anschliessend am Telefon."
-        : "Unlocking erases all data. Confirm on the phone afterwards.",
     });
     if (answer.response !== 1)
       return { mode: "locked", serial: selected.serial };
@@ -119,7 +115,7 @@ async function action(op, input = {}) {
 
     dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
     const controller = new AbortController();
-    download = { controller, de: input.de === true, pending: null };
+    download = { controller, locale: resolveLocale(input.locale), pending: null };
     const files = await images.prepare(
       dir,
       tag,
@@ -140,18 +136,13 @@ async function action(op, input = {}) {
     input.backup === true
   ) {
     const { state, files, tag } = plan;
-    const de = input.de === true;
+    const locale = resolveLocale(input.locale);
     const answer = await dialog.showMessageBox(win, {
       type: "warning",
       defaultId: 0,
       cancelId: 0,
-      buttons: de
-        ? ["Abbrechen", "Alle Daten löschen und installieren"]
-        : ["Cancel", "Erase all data and install"],
-      message: name + " · " + tag.replace(/^oneplus6-preview-/, "Preview ").replace(/^oneplus6-stable-/, "Stable "),
-      detail: de
-        ? "Alle Daten auf dem Telefon werden gelöscht. Fahre nur fort, wenn das Fastboot-Menü auf dem Telefon sichtbar ist."
-        : "All data on the phone will be erased. Continue only if the Fastboot menu is visible on the phone.",
+      ...dialogText(locale, "install"),
+      message: name + " · " + versionLabel(locale, tag),
     });
     if (answer.response !== 1)
       return { mode: "ready", profile: selected.profile, ...state, tag };
@@ -178,6 +169,9 @@ else
       webPreferences: {
         preload: path.join(__dirname, "preload.js"),
         sandbox: true,
+        additionalArguments: ["--installer-locale=" + resolveLocale(
+          app.getPreferredSystemLanguages()[0] || app.getSystemLocale(), app.getSystemLocale(),
+        )],
         contextIsolation: true,
         nodeIntegration: false,
       },
@@ -189,19 +183,13 @@ else
       e.preventDefault();
       const task = download;
       if (!task || task.pending || task.controller.signal.aborted) return;
-      const { de } = task;
+      const { locale } = task;
       task.pending = dialog
         .showMessageBox(win, {
           type: "question",
           defaultId: 0,
           cancelId: 0,
-          buttons: de
-            ? ["Weiter herunterladen", "Abbrechen und beenden"]
-            : ["Continue downloading", "Cancel and quit"],
-          message: de ? "Download abbrechen?" : "Cancel download?",
-          detail: de
-            ? "Der laufende Download wird abgebrochen und die temporären Dateien werden gelöscht."
-            : "The download will stop and temporary files will be deleted.",
+          ...dialogText(locale, "abort"),
         })
         .then(({ response }) => {
           if (response === 1) task.controller.abort();

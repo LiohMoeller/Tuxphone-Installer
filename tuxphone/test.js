@@ -440,6 +440,8 @@ test("close during prepare can continue or abort; flashing stays protected", asy
         requestSingleInstanceLock: () => true,
         whenReady: () => Promise.resolve(),
         getPath: () => root,
+        getPreferredSystemLanguages: () => ["de"],
+        getSystemLocale: () => "de-CH",
         quit() {},
       },
       dialog: {
@@ -496,7 +498,7 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   require("./main");
   const handler = await ready.promise;
   const call = (op, options) => handler({ senderFrame: frame }, op, options);
-  const opts = { model: profile.name, boot: true, tag, de: true };
+  const opts = { model: profile.name, boot: true, tag, locale: "de-CH" };
   await call("scan");
   await call("releases", opts);
   assert.equal((await call("prepare", opts)).mode, "ready");
@@ -506,9 +508,12 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   ]);
   assert.equal(dialogs[0].cancelId, 0);
   assert.equal(
-    (await call("install", { confirm: "FLASH", backup: true })).mode,
+    (await call("install", { confirm: "FLASH", backup: true, locale: "fr-CH" })).mode,
     "done",
   );
+  assert.deepEqual(dialogs[1].buttons, ["Annuler", "Tout effacer et installer"]);
+  assert.equal(dialogs[1].defaultId, 0);
+  assert.equal(dialogs[1].cancelId, 0);
   prep.mock.restore();
   // Hold the image response open after the first bytes reach disk.
   const part = target(code).image + ".xz.part-00";
@@ -535,7 +540,7 @@ test("close during prepare can continue or abort; flashing stays protected", asy
           : "0".repeat(64) + "  " + target(code).image + ".xz",
     };
   });
-  const running = call("prepare", { ...opts, de: false });
+  const running = call("prepare", { ...opts, locale: "en-US" });
   const signal = await started.promise;
   const partial = path.join(
     root,
@@ -568,3 +573,41 @@ test("stream both output channels and preserve the command result", async (t) =>
   await assert.rejects(run("fastboot",["-e","console.error('FAILED')"],10000,line=>lines.push(line)),/reply/);
   assert.equal(lines.at(-1),"FAILED");
 });
+
+const { languages, resolveLocale, catalogs, translate, dialogText, errorText } = require("./i18n");
+test("system locale, POSIX names, regional and unsupported fallbacks", () => {
+  for (const { id } of languages) {
+    assert.equal(resolveLocale(id), id);
+    assert.equal(resolveLocale(id.toLowerCase().replace("-", "_") + ".UTF-8"), id);
+  }
+  assert.equal(resolveLocale("it", "de-CH"), "it-CH");
+  assert.equal(resolveLocale("de-AT", "de-CH"), "de-AT");
+  for (const [input, expected] of [
+    ["fr-CA","fr-FR"], ["de-LI","de-DE"], ["pt-PT","pt-BR"], ["es-MX","es-ES"],
+    ["nl-BE","nl-NL"], ["ja","ja-JP"], ["en-AU","en-US"], ["ru-RU","en-US"],
+    ["C","en-US"], [null,"en-US"], ["en-UK","en-GB"],
+  ]) assert.equal(resolveLocale(input), expected);
+  assert.match(translate("de-CH","usb"), /Schliesse/);
+  assert.match(translate("de-AT","usb"), /Schließe/);
+  assert.match(translate("en-GB","device"), /authorisation/);
+});
+for (const { id } of languages) {
+  test(id + " complete translations, placeholders and native warnings", () => {
+    const strings = catalogs[id.split("-")[0]];
+    assert.deepEqual(Object.keys(strings).sort(), Object.keys(catalogs.en).sort());
+    const tokens = text => (text.match(/\{\w+\}|FLASH|UNLOCK/g) || []).sort();
+    for (const [key, value] of Object.entries(strings)) {
+      assert.ok(value.trim(), key);
+      assert.deepEqual(tokens(value), tokens(catalogs.en[key]), key);
+    }
+    for (const action of ["install","unlock","abort"]) {
+      const { buttons, detail } = dialogText(id, action);
+      assert.equal(buttons[0], strings[action === "abort" ? "resume" : "cancel"]);
+      assert.equal(buttons[1], strings[action === "abort" ? "stop" : action + "Action"]);
+      assert.equal(detail, translate(id, action + "Detail"));
+      if (!id.startsWith("en")) assert.notEqual(detail, dialogText("en-US", action).detail);
+    }
+    assert.match(errorText(id,"Download HTTP 404"), /404/);
+    assert.equal(errorText(id,"SHA-256 mismatch"), strings.hash);
+  });
+}
