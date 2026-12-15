@@ -1,45 +1,89 @@
 # TuxPhone Installer
 
-**Alpha · OnePlus 6 (enchilada) and Google Pixel 3a (sargo) · No hardware validation yet.** Installing or unlocking wipes all user data. A failed flash can leave the device unbootable. Back up externally and have a recovery image available.
+Deutsch · [English](README.en.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Español](README.es.md) · [Nederlands](README.nl.md) · [Português](README.pt.md) · [日本語](README.ja.md)
 
-[Aktueller Installer / Latest installer](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest) · Linux (AppImage, DEB), Windows (EXE), Intel macOS (ZIP)
+[Tuxphone](https://github.com/LiohMoeller/Tuxphone/blob/main/README.md)
 
-![TuxPhone Installer in German](tuxphone/preview.png)
+> [!WARNING]
+> Alpha für OnePlus 6 und Pixel 3a (kein 6T oder XL). Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit. **Alle Daten auf dem Telefon werden gelöscht. Prüfe das Modell und das Fastboot-Menü.** Auch das Entsperren löscht alle Daten. Vorher sichern! Ein Fehler kann den Start verhindern. Brich bei unklaren Angaben ab.
 
-Space wallpaper · [Image credits and licence](tuxphone/CREDITS)
+## Gerätemodelle
 
-## Geräteprofile / Device profiles
-
-| Gerät / Device | Android | Plattform | Installer |
+| Modelle | Android | SoC | Installer |
 | --- | --- | --- | --- |
 | OnePlus 6 | enchilada | sdm845 | Alpha |
 | Google Pixel 3a | sargo | sdm670 | Alpha |
-| Fairphone 5 | fp5 | sc7280 | Erkennung / Detection |
-| SHIFTphone 8 | otter | sc7280 | Erkennung / Detection |
+| Fairphone 5 | fp5 | sc7280 | Vorgemerkt |
+| SHIFTphone 8 | otter | sc7280 | Vorgemerkt |
 
-Die [Geräteliste](https://github.com/LiohMoeller/Tuxphone/blob/main/devices.tsv) umfasst vier Modelle. Der Installer prüft Modell und Gerätekennung per ADB oder die Produktkennung per Fastboot. Bei `sdm845` musst du das OnePlus 6 selbst bestätigen. Für das Pixel 3a ist `sargo` erforderlich. Der erste Hardwaretest steht noch aus.
+Für die vorgemerkten Modelle ist noch kein Flash-Paket freigegeben.
 
-The installer checks Android device and model identifiers via ADB or the Fastboot product identifier. Confirm the physical OnePlus 6 when Fastboot only reports `sdm845`. The Pixel 3a requires `sargo` and a compatible release. Its first hardware test is pending.
+## [Download und Prüfsummen](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest)
 
-## Deutsch
+[Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-Dieser grafische Installer für [TuxPhone](https://github.com/LiohMoeller/Tuxphone) ist experimentell. **Entsperren und Installieren löschen alle Daten.** Ein abgebrochener Flash kann das Gerät unbrauchbar machen. Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
+Prüfe die Prüfsumme und halte 7 GB frei. Starte das ausführbare AppImage oder installiere das DEB ohne den Installer als root auszuführen. Windows und macOS sind unsigniert. Öffne die EXE oder entpacke die ZIP-Datei.
 
-1. Schliesse genau ein Telefon an. Mit USB-Debugging erkennt der Installer das Modell per ADB. Bestätige den Zugriff am Telefon. Alternativ starte direkt in Fastboot.
-2. Prüfe und bestätige das Modell und lass U-Boot bei der Erstinstallation ausgewählt. Bei gesperrtem Bootloader ist eine separate Bestätigung nötig. Aktiviere vorher die OEM-Entsperrung in Android.
-3. «Version wählen» zeigt die passenden GitHub-Releases mit Datum und Versionshinweisen. Die zuletzt veröffentlichte Version ist vorausgewählt. «Aktualisieren» lädt die Liste neu und markiert wieder die neueste Version. Mit «Weiter» lädst und prüfst du das ausgewählte Image. Unter Linux nutzt der Installer bevorzugt den Benutzer-Cache (normalerweise `~/.cache/tuxphone-installer`) und weicht bei Bedarf auf den temporären Ordner aus. Halte mindestens 7 GB frei. Bei entsperrtem Bootloader kannst du bis zur Zusammenfassung testen und dort abbrechen, ohne aufs Telefon zu schreiben.
-4. Prüfe den Zielslot am Gerät. Nur bei vollständigem Fastboot-Menü fortfahren. Erst nach FLASH und der letzten Rückfrage beginnt die Installation. Das Kabel bis zum Neustart angeschlossen lassen.
+*Beispiel mit simulierten Geräte-, Versions- und Fortschrittsdaten.*
 
-Linux benötigt USB-Zugriffsrechte für ADB und Fastboot (z. B. android-sdk-platform-tools-common auf Debian/Ubuntu). Starte die Anwendung als normaler Benutzer. Windows kann einen passenden USB-Treiber benötigen. Bei unklaren Fastboot-Antworten abbrechen und USB-Verbindung sowie Energiespareinstellungen prüfen.
+### 1. Telefon verbinden
 
-## English
+Schließe ein einziges Telefon per USB an. Aktiviere unter Android USB-Debugging und bestätige den Zugriff am Telefon. **Gerät erkennen** → **In Fastboot starten** → **Gerät erkennen**. In Fastboot prüft der Installer die Produktkennung.
 
-Connect one device over authorized USB debugging or enter Fastboot directly. Check the physical model. Keep U-Boot selected for a first installation. Unlocking requires OEM unlocking in Android and a separate destructive confirmation. Select a GitHub release by date and review its notes. The newest compatible release is selected each time the list loads or refreshes. Allow at least 7 GB of free space. Linux uses the user cache by default, falling back to the temporary directory. On an unlocked phone you can stop at the summary without writing. Verify the slot and the full Fastboot menu before confirming FLASH and the final native dialog. Keep USB connected until reboot. Linux requires USB permissions for both modes. Windows may need a USB driver.
+![Telefon verbinden](docs/installer/de/1.png)
 
-## Development
+### 2. Modell wählen
 
-Use Node.js 24 and npm on x86-64. Run `npm ci`, `npm test`, then `npm start`. Run `npm run dist` for local packages. [CI builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) target AppImage, DEB, Windows NSIS and Intel macOS ZIP. Packages are unsigned. To publish, update the package version and lockfile, add release notes in releases/vVERSION.md and use the exact commit message `Release vVERSION` on master or select Publish when running the workflow on master. Normal pushes only build artifacts.
+Fastboot · SDM845 · Prüfe das Modell am Telefon. Ein Fehler kann den Start verhindern. Brich bei unklaren Angaben ab.
 
-This GPL-3.0-or-later fork uses the [UBports Installer](https://github.com/ubports/ubports-installer) plugin base, Electron packaging and UBports Android binaries. The dedicated wizard and device plugin live in tuxphone/. The original Ubuntu Touch interface and other upstream plugins remain in the source tree and are excluded from the application. Additional devices need their own reviewed flashing procedure and hardware tests.
+![Modell wählen](docs/installer/de/2.png)
 
-The installer verifies the split XZ against the release SHA256SUMS and the U-Boot binary against a pinned SHA-256. The release checksum is downloaded with the image and does not independently authenticate the publisher. The sparse GPT check verifies the primary header and table CRCs and enforces the 24 UTF-16 unit partition name limit. It does not validate the entire disk layout. Fastboot commands are bound to the selected serial. U-Boot targets only the verified active boot slot. The installer erases dtbo, writes userdata in 100 MB sparse transfers and requests a reboot only after success. A successful write does not confirm a successful boot.
+### 3. U-Boot installieren (Erstinstallation)
+
+Gib «OnePlus 6» ein. Das OnePlus 6T wird nicht unterstützt. Nur abwählen, wenn dieselbe U-Boot-Version bereits installiert ist. Die Vorbereitung schreibt nichts auf das Telefon.
+
+![U-Boot installieren (Erstinstallation)](docs/installer/de/3.png)
+
+### 4. Version wählen
+
+**Aktualisieren** · Nach dem Aktualisieren ist die neueste passende Preview ausgewählt. Prüfe das Datum und die Änderungen.
+
+![Version wählen](docs/installer/de/4.png)
+
+### 5. System herunterladen
+
+**Weiter** · Das Image wird lokal geladen und geprüft. Unter Linux nutzt der Installer den Benutzer-Cache oder das temporäre Verzeichnis. Lass das USB-Kabel angeschlossen.
+
+![System herunterladen](docs/installer/de/5.png)
+
+### 6. Bootloader gesperrt
+
+Auch das Entsperren löscht alle Daten. Vorher sichern! Aktiviere die OEM-Entsperrung in den Android-Entwickleroptionen. Gib UNLOCK ein und bestätige anschließend am Telefon. Folge den Hinweisen auf dem Telefon und starte es wieder in Fastboot. Prüfe den Entsperrstatus erneut.
+
+### 7. Installation bestätigen
+
+Alle Daten auf dem Telefon werden gelöscht. Prüfe das Modell und das Fastboot-Menü. Prüfe Version und Zielslot. Bestätige die letzte Rückfrage nur bei vollständigem Fastboot-Menü. Lass das Kabel bis zum Neustart angeschlossen.
+
+**Daten gesichert und Gerät geprüft** → **FLASH eingeben** → **Installation prüfen**
+
+### USB · ADB · Fastboot
+
+Prüfe USB-Rechte unter Linux und den Treiber unter Windows. Bei Aussetzern prüfe die Energieverwaltung.
+
+Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linrunner.de/tlp/settings/usb.html#usb-denylist)
+
+## Hilfe und Bildnachweise
+
+[GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) · [VibeOS](tuxphone/CREDITS)
+
+## Node.js 24 · x86-64
+
+```sh
+npm ci
+npm test
+npm start
+```
+
+AppImage · DEB · NSIS · macOS Intel → `npm run dist`
+
+[CI](.github/workflows/ci.yml) · [Development (EN)](README.en.md#development) · [UBports Installer](https://github.com/ubports/ubports-installer) · GPL-3.0-or-later
