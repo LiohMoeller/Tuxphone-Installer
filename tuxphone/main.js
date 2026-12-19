@@ -18,9 +18,12 @@ let win,
   download,
   selected,
   plan,
-  dir;
+  dir,
+  cached,
+  quitting = false;
 async function cleanup() {
   plan = null;
+  cached = null;
   if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
   dir = null;
 }
@@ -28,7 +31,7 @@ async function action(op, input = {}) {
   if (op === "profiles")
     return { mode: "profiles", profiles: profiles.map(describe) };
   if (op === "scan") {
-    await cleanup();
+    plan = null;
     selected = null;
     selected = await plugin.scan();
     if (selected.mode === "fastboot" && !selected.identified)
@@ -87,7 +90,7 @@ async function action(op, input = {}) {
     input.model === name &&
     typeof input.boot === "boolean"
   ) {
-    await cleanup();
+    plan = null;
     await plugin.same(selected.serial);
     await plugin.checkProduct(selected.serial, code);
     selected.releases = await images.releases(undefined, code);
@@ -105,7 +108,7 @@ async function action(op, input = {}) {
     input.model === name &&
     typeof input.boot === "boolean"
   ) {
-    await cleanup();
+    plan = null;
     const tag = images.selectedTag(selected.releases, input.tag, code);
     const state = await plugin.inspect(selected.serial, input.boot, code);
     if (state.locked) {
@@ -113,18 +116,36 @@ async function action(op, input = {}) {
       return { mode: "locked", serial: selected.serial };
     }
 
-    dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
-    const controller = new AbortController();
-    download = { controller, locale: resolveLocale(input.locale), pending: null };
-    const files = await images.prepare(
-      dir,
-      tag,
-      input.boot,
-      (...args) => events.emit("step", ...args),
-      code,
-      controller.signal,
-    );
-    controller.signal.throwIfAborted();
+    // Reuse only fully prepared files for the same model, release and boot option.
+    // Device inspection and the final destructive confirmation are never cached.
+    if (
+      cached && cached.tag === tag && cached.code === code &&
+      cached.boot === input.boot
+    ) {
+      try {
+        await images.verifyPrepared(cached.files, code, input.boot);
+      } catch {
+        await cleanup();
+      }
+    } else {
+      await cleanup();
+    }
+    if (!cached) {
+      dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
+      const controller = new AbortController();
+      download = { controller, locale: resolveLocale(input.locale), pending: null };
+      const files = await images.prepare(
+        dir,
+        tag,
+        input.boot,
+        (...args) => events.emit("step", ...args),
+        code,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      cached = { files, tag, code, boot: input.boot };
+    }
+    const files = cached.files;
     await plugin.same(state.serial);
     plan = { state, files, tag };
     return { mode: "ready", profile: selected.profile, ...state, tag };
@@ -199,7 +220,23 @@ else
           task.pending = null;
         });
     });
-    win.on("closed", () => cleanup().finally(() => app.quit()));
+    // Keep Electron alive until the asynchronous session cleanup completes.
+    app.on("window-all-closed", () => {});
+    app.on("before-quit", (event) => {
+      if (quitting) return;
+      event.preventDefault();
+      if (!win.isDestroyed()) win.close();
+    });
+    win.on("closed", async () => {
+      try {
+        await cleanup();
+      } catch (err) {
+        dialog.showErrorBox("TuxPhone Installer", err.message);
+      } finally {
+        quitting = true;
+        app.quit();
+      }
+    });
     events.on("output", (line) => {
       if (!win.isDestroyed()) win.webContents.send("flash-output", line);
     });
@@ -224,7 +261,9 @@ else
         return view;
       } catch (err) {
         selected = null;
-        await cleanup().catch(() => {});
+        plan = null;
+        // A USB failure does not invalidate a completely prepared download.
+        if (!cached) await cleanup().catch(() => {});
         return {
           mode: "error",
           reason:

@@ -208,7 +208,25 @@ async function prepare(dir, tag, boot, progress, code = "enchilada", signal) {
     if (digest.digest("hex") !== device.sha256)
       throw Error("U-Boot SHA-256 mismatch");
   }
-  return { file, loader, code };
+  return { file, loader, code, digest: await digestFile(file, signal) };
+}
+async function digestFile(file, signal) {
+  const digest = createHash("sha256");
+  for await (const chunk of fs.createReadStream(file, { signal }))
+    digest.update(chunk);
+  return digest.digest("hex");
+}
+async function verifyPrepared(files, code, boot) {
+  const device = target(code);
+  check(files.code === code && path.basename(files.file) === device.image);
+  if (await digestFile(files.file) !== files.digest)
+    throw Error("SHA-256 mismatch");
+  validate(files.file, code);
+  if (boot) {
+    check(path.basename(files.loader) === device.loader);
+    if (await digestFile(files.loader) !== device.sha256)
+      throw Error("U-Boot SHA-256 mismatch");
+  }
 }
 async function extract(source, target, entries, signal) {
   signal?.throwIfAborted();
@@ -234,4 +252,4 @@ async function extract(source, target, entries, signal) {
     throw e;
   }
 }
-module.exports = { validate, releases, selectedTag, prepare, parts, extract };
+module.exports = { validate, releases, selectedTag, prepare, parts, extract, verifyPrepared };

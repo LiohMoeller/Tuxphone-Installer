@@ -103,12 +103,12 @@ test("reject wrong part order and paths", () => {
     assert.throws(() => parts(val));
 });
 for (const code of ["sargo", "enchilada"])
-  test(code + " sparse GPT CRC and UTF-16 limit", () => {
+  test(code + " sparse GPT CRC and UTF-16 limit", async () => {
     const dir = fs.mkdtempSync(
       require("node:path").join(require("node:os").tmpdir(), "gpt-"),
     );
     try {
-      const file = dir + "/test";
+      const file = dir + "/" + target(code).image;
       const b = Buffer.alloc(40 + 3 * 4096);
       b.writeUInt32LE(0xed26ff3a);
       b.writeUInt16LE(1, 4);
@@ -135,7 +135,15 @@ for (const code of ["sargo", "enchilada"])
         g.writeUInt32LE(0, 16);
         g.writeUInt32LE(crc32(g), 16);
         fs.writeFileSync(file, b);
-        if (n === 24) validate(file, code);
+        if (n === 24) {
+          validate(file, code);
+          const digest = require("node:crypto").createHash("sha256").update(b).digest("hex");
+          const files = { file, code, digest };
+          const { verifyPrepared } = require("./image");
+          await verifyPrepared(files, code, false);
+          fs.appendFileSync(file, "tampered");
+          await assert.rejects(verifyPrepared(files, code, false), /SHA-256/);
+        }
         else assert.throws(() => validate(file, code), /24/);
         table[1] ^= 1;
         fs.writeFileSync(file, b);
@@ -442,6 +450,7 @@ test("close during prepare can continue or abort; flashing stays protected", asy
         getPath: () => root,
         getPreferredSystemLanguages: () => ["de"],
         getSystemLocale: () => "de-CH",
+        on() {},
         quit() {},
       },
       dialog: {
@@ -479,17 +488,25 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   mock(proto, "same", async () => {});
   mock(proto, "checkProduct", async () => {});
   mock(proto, "inspect", async () => ({ serial: "test", code, slot: "a" }));
+  let flashAttempts = 0;
   mock(proto, "action__install", async () => {
     window.close();
     assert.equal(closed, false);
-    assert.equal(dialogs.length, 2);
+    if (++flashAttempts <= 2) throw Error("device");
   });
+  let invalidCache = false;
+  const verify = mock(images, "verifyPrepared", async () => {
+    if (invalidCache) throw Error("SHA-256 mismatch");
+  });
+
   const prep = mock(
     images,
     "prepare",
     async (dir, tag, boot, progress, code, signal) => {
-      window.close();
-      window.close();
+      if (!dialogs.length) {
+        window.close();
+        window.close();
+      }
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(signal.aborted, false);
       return {};
@@ -507,14 +524,28 @@ test("close during prepare can continue or abort; flashing stays protected", asy
     "Abbrechen und beenden",
   ]);
   assert.equal(dialogs[0].cancelId, 0);
-  assert.equal(
-    (await call("install", { confirm: "FLASH", backup: true, locale: "fr-CH" })).mode,
-    "done",
-  );
+  const confirm = { confirm: "FLASH", backup: true, locale: "fr-CH" };
+  assert.equal((await call("install", confirm)).mode, "error");
+  assert.equal(fs.readdirSync(root).length, 1);
+  await call("scan");
+  await call("releases", opts);
+  assert.equal((await call("prepare", opts)).mode, "ready");
+  assert.equal(prep.mock.callCount(), 1);
+  assert.equal(verify.mock.callCount(), 1);
+  assert.equal((await call("install", confirm)).mode, "error");
+  invalidCache = true;
+  await call("scan");
+  await call("releases", opts);
+  assert.equal((await call("prepare", opts)).mode, "ready");
+  assert.equal(prep.mock.callCount(), 2);
+  assert.equal((await call("install", confirm)).mode, "done");
+  assert.deepEqual(fs.readdirSync(root), []);
+
   assert.deepEqual(dialogs[1].buttons, ["Annuler", "Tout effacer et installer"]);
   assert.equal(dialogs[1].defaultId, 0);
   assert.equal(dialogs[1].cancelId, 0);
   prep.mock.restore();
+  verify.mock.restore();
   // Hold the image response open after the first bytes reach disk.
   const part = target(code).image + ".xz.part-00";
   const started = Promise.withResolvers();
