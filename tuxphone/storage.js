@@ -18,7 +18,11 @@ async function createWorkspace(
             : path.join(home, ".cache"),
           "tuxphone-installer",
         )
-      : null;
+      : platform === "darwin"
+        ? path.join(home, "Library", "Caches", "tuxphone-installer")
+        : platform === "win32" && env.LOCALAPPDATA && path.isAbsolute(env.LOCALAPPDATA)
+          ? path.join(env.LOCALAPPDATA, "tuxphone-installer", "Cache")
+          : null;
   let failure;
   for (const root of new Set([cache, temp].filter(Boolean))) {
     try {
