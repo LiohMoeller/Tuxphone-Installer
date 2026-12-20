@@ -576,7 +576,7 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   const partial = path.join(
     root,
     fs.readdirSync(root)[0],
-    target(code).image + ".xz",
+    part + ".partial",
   );
   for (
     let attempt = 0;
@@ -654,4 +654,81 @@ test("eight picker entries preserve all supported system regions", () => {
   assert.equal(resolveLocale("fr", "de-CH"), "fr-CH");
   assert.equal(resolveLocale("en", "de-CH"), "en-US");
   assert.equal(resolveLocale("pt", "en-GB"), "pt-BR");
+});
+
+test("resume partial downloads and never append an ignored range response", async () => {
+  const { downloadPart } = require("./image");
+  const root = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "resume-"));
+  const file = root + "/part";
+  const url = "https://example.test/part";
+  const request = (status, body, headers, expected) => async (u, actual) => {
+    assert.equal(u, url);
+    assert.deepEqual(actual, expected);
+    return new Response(body, { status, headers });
+  };
+  try {
+    fs.writeFileSync(file + ".partial", "abc");
+    await downloadPart(url, file, request(206, "def", {
+      "content-range": "bytes 3-5/6", "content-length": "3",
+    }, { Range: "bytes=3-" }), () => {});
+    assert.equal(fs.readFileSync(file, "utf8"), "abcdef");
+    await downloadPart(url, file, () => assert.fail("completed part downloaded again"), () => {});
+    fs.unlinkSync(file);
+    fs.writeFileSync(file + ".partial", "bad");
+    await downloadPart(url, file, request(200, "abcdef", {
+      "content-length": "6",
+    }, { Range: "bytes=3-" }), () => {});
+    assert.equal(fs.readFileSync(file, "utf8"), "abcdef");
+    fs.unlinkSync(file);
+    fs.writeFileSync(file + ".partial", "abc");
+    await assert.rejects(downloadPart(url, file, request(206, "def", {
+      "content-range": "bytes 2-4/5", "content-length": "3",
+    }, { Range: "bytes=3-" }), () => {}), /range/);
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(fs.existsSync(file + ".partial"), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+test("aggregate SHA-256 is checked even when all parts were cached", async () => {
+  const { verifiedArchive } = require("./image");
+  const root = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "verify-"));
+  const p = require("node:path");
+  const list = ["part-00", "part-01"];
+  const archive = p.join(root, "image.xz");
+  const expected = require("node:crypto").createHash("sha256").update("abcdef").digest("hex");
+  const noFetch = () => assert.fail("cached parts downloaded again");
+  try {
+    for (const [i, part] of list.entries()) fs.writeFileSync(p.join(root, part), i ? "def" : "abc");
+    await verifiedArchive(root, "https://example.test/", list, archive, expected, noFetch, () => {});
+    assert.equal(fs.readFileSync(archive, "utf8"), "abcdef");
+    assert.equal(fs.existsSync(p.join(root, list[0])), false);
+    await verifiedArchive(root, "https://example.test/", list, archive, expected, noFetch, () => {});
+    fs.unlinkSync(archive);
+    for (const part of list) fs.writeFileSync(p.join(root, part), "bad");
+    await assert.rejects(verifiedArchive(root, "https://example.test/", list, archive, expected, noFetch, () => {}), /SHA-256/);
+    assert.equal(fs.existsSync(archive), false);
+    assert.equal(fs.existsSync(p.join(root, list[0])), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("an interrupted stream leaves only resumable partial data", async () => {
+  const { downloadPart } = require("./image");
+  const root = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "interrupt-"));
+  const file = root + "/part";
+  const url = "https://example.test/part";
+  const request = async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(Buffer.from("abc"));
+      setTimeout(() => controller.error(new Error("connection interrupted")), 30);
+    },
+  }), { headers: { "content-length": "6" } });
+  try {
+    await assert.rejects(downloadPart(url, file, request, () => {}), /connection interrupted/);
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(fs.readFileSync(file + ".partial", "utf8"), "abc");
+    await downloadPart(url, file, async (u, headers) => {
+      assert.deepEqual(headers, { Range: "bytes=3-" });
+      return new Response("def", { status: 206, headers: { "content-range": "bytes 3-5/6", "content-length": "3" } });
+    }, () => {});
+    assert.equal(fs.readFileSync(file, "utf8"), "abcdef");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
