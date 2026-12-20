@@ -1,5 +1,5 @@
 const $ = (q) => document.querySelector(q);
-const { languages, resolveLocale, translate, errorText, versionLabel } = installerI18n;
+const { languages, resolveLocale, translate, errorText, versionLabel, progressHint } = installerI18n;
 let systemLocale = resolveLocale(window.installer.locale || navigator.language);
 let locale = systemLocale;
 const tr = (key, params) => translate(locale, key, params);
@@ -307,7 +307,7 @@ function render(s) {
     const confirm = field(tr("typeFlash"));
     back();
     const go = button(
-      tr("reviewInstall"),
+      tr("startInstall"),
       () =>
         call("install", { locale, backup: backup.checked, confirm: confirm.value }),
       "danger",
@@ -327,11 +327,9 @@ function render(s) {
           : tr("checking"),
     );
     add("section", "progress", "").max = 100;
-    line(
-      s.op === "prepare"
-        ? tr("wait")
-        : tr("cable"),
-    );
+    const hint = line(progressHint(locale, s.op === "prepare" ? "download" : ""));
+    hint.id = "progress-hint";
+    hint.setAttribute("aria-live", "polite");
   } else if (mode === "done") {
     title(tr("restarting"));
     line(
@@ -392,7 +390,8 @@ window.installer.output((text) => {
   if (logBox.childNodes.length > 1000) logBox.firstChild.remove();
   if (follow) logBox.scrollTop = logBox.scrollHeight;
 });
-window.installer.progress((key, n) => {
+window.installer.progress((key, n, params) => {
+  if (current.mode !== "busy") return;
   if (key === "system" && !logBox) {
     logBox = document.createElement("pre");
     logBox.id = "flash-output";
@@ -406,5 +405,8 @@ window.installer.progress((key, n) => {
   }
   $("h1").textContent = tr(key);
   $("progress").value = n;
+  const hint = $("#progress-hint");
+  const message = progressHint(locale, key, params);
+  if (hint && hint.textContent !== message) hint.textContent = message;
 });
 render(current);
