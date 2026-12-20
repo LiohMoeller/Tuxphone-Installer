@@ -499,10 +499,15 @@ test("close during prepare can continue or abort; flashing stays protected", asy
     if (invalidCache) throw Error("SHA-256 mismatch");
   });
 
+  let networkFail = true;
   const prep = mock(
     images,
     "prepare",
     async (dir, tag, boot, progress, code, signal) => {
+      if (networkFail) {
+        networkFail = false;
+        throw Error("networkUnavailable");
+      }
       if (!dialogs.length) {
         window.close();
         window.close();
@@ -518,7 +523,10 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   const opts = { model: profile.name, boot: true, tag, locale: "de-CH" };
   await call("scan");
   await call("releases", opts);
-  assert.equal((await call("prepare", opts)).mode, "ready");
+  const failed = await call("prepare", opts);
+  assert.equal(failed.reason, "networkUnavailable");
+  assert.deepEqual(failed.retryPrepare, { model: opts.model, boot: opts.boot, tag: opts.tag });
+  assert.equal((await call("prepare", { ...failed.retryPrepare, locale: opts.locale })).mode, "ready");
   assert.deepEqual(dialogs[0].buttons, [
     "Weiter herunterladen",
     "Abbrechen und beenden",
@@ -530,14 +538,14 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   await call("scan");
   await call("releases", opts);
   assert.equal((await call("prepare", opts)).mode, "ready");
-  assert.equal(prep.mock.callCount(), 1);
+  assert.equal(prep.mock.callCount(), 2);
   assert.equal(verify.mock.callCount(), 1);
   assert.equal((await call("install", confirm)).mode, "error");
   invalidCache = true;
   await call("scan");
   await call("releases", opts);
   assert.equal((await call("prepare", opts)).mode, "ready");
-  assert.equal(prep.mock.callCount(), 2);
+  assert.equal(prep.mock.callCount(), 3);
   assert.equal((await call("install", confirm)).mode, "done");
   assert.deepEqual(fs.readdirSync(root), []);
 
