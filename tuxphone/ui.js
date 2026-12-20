@@ -346,7 +346,12 @@ function render(s) {
     line(
       errorText(locale, s.reason),
     );
-    button(tr("again"), () => call("scan"));
+    if (s.retryPrepare) {
+      button(tr("again"), () => call("scan"), "secondary");
+      button(tr("tryAgain"), () => call("prepare", { ...s.retryPrepare, locale }));
+    } else {
+      button(tr("again"), () => call("scan"));
+    }
   }
   if (logBox) {
     logBox.setAttribute("aria-label", tr("log"));
