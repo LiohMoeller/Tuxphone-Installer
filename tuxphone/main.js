@@ -239,11 +239,11 @@ else
       if (!win.isDestroyed()) win.webContents.send("flash-output", line);
     });
     let last = -1, lastKey = "";
-    events.on("step", (key, n) => {
-      if (n !== last || key !== lastKey) {
+    events.on("step", (key, n, params) => {
+      if (n !== last || key !== lastKey || params) {
         last = n;
         lastKey = key;
-        win.webContents.send("progress", key, n);
+        if (!win.isDestroyed()) win.webContents.send("progress", key, n, params);
       }
     });
     ipcMain.handle("wizard", async (e, op, input) => {
