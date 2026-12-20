@@ -732,3 +732,87 @@ test("an interrupted stream leaves only resumable partial data", async () => {
     assert.equal(fs.readFileSync(file, "utf8"), "abcdef");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("network retry resumes interrupted part and stops after five retries", async () => {
+  const { downloadPart, retryNetwork } = require("./image");
+  const root = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "retry-"));
+  const file = root + "/part";
+  const url = "https://example.test/part";
+  const failure = () => Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
+  let requests = 0;
+  const notifications = [], sleeps = [];
+  try {
+    await retryNetwork(() => downloadPart(url, file, async (u, headers) => {
+      requests++;
+      if (requests === 1) {
+        assert.deepEqual(headers, {});
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(Buffer.from("abc"));
+            setTimeout(() => controller.error(failure()), 30);
+          },
+        }), { headers: { "content-length": "6" } });
+      }
+      assert.deepEqual(headers, { Range: "bytes=3-" });
+      return new Response("def", { status: 206, headers: {
+        "content-range": "bytes 3-5/6", "content-length": "3",
+      } });
+    }, () => {}), (attempt, seconds) => notifications.push([attempt, seconds]),
+    undefined, async seconds => sleeps.push(seconds));
+    assert.equal(fs.readFileSync(file, "utf8"), "abcdef");
+    assert.equal(requests, 2);
+    assert.deepEqual(notifications, [[1, 5]]);
+    assert.deepEqual(sleeps, [5]);
+
+    requests = 0;
+    sleeps.length = 0;
+    await assert.rejects(retryNetwork(async () => {
+      requests++;
+      throw failure();
+    }, () => {}, undefined, async seconds => sleeps.push(seconds)), /networkUnavailable/);
+    assert.equal(requests, 6);
+    assert.deepEqual(sleeps, [5, 10, 20, 40, 60]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("retry skips permanent HTTP, integrity and disk failures and honours cancellation", async () => {
+  const { retryNetwork, isTransient } = require("./image");
+  const permanent = [
+    Object.assign(Error("Download HTTP 404"), { status: 404 }),
+    Object.assign(Error("No space"), { code: "ENOSPC" }),
+    Error("SHA-256 mismatch"),
+    Error("Invalid download range"),
+  ];
+  for (const error of permanent) {
+    await assert.rejects(retryNetwork(async () => { throw error; },
+      () => assert.fail("permanent error retried")), e => e === error);
+  }
+  assert.equal(isTransient(new TypeError("fetch failed", {
+    cause: Object.assign(Error("DNS unavailable"), { code: "EAI_AGAIN" }),
+  })), true);
+  assert.equal(isTransient(Object.assign(Error("503"), { status: 503 })), true);
+  assert.equal(isTransient(new DOMException("timeout", "TimeoutError")), true);
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(retryNetwork(async () => {
+    calls++;
+    throw Object.assign(Error("offline"), { code: "ENETUNREACH" });
+  }, () => controller.abort(), controller.signal), { name: "AbortError" });
+  assert.equal(calls, 1);
+});
+
+test("progress hints follow the current phase for every locale", () => {
+  const { progressHint } = require("./i18n");
+  for (const locale of locales) {
+    const cable = translate(locale, "cable");
+    assert.equal(progressHint(locale, "download"), translate(locale, "wait"));
+    for (const [key, hint] of [["verifyImage", "waitVerify"], ["extract", "waitExtract"], ["loader", "waitLoader"]]) {
+      assert.equal(progressHint(locale, key), cable + " " + translate(locale, hint));
+      assert.notEqual(progressHint(locale, key), progressHint(locale, "download"));
+    }
+    assert.equal(progressHint(locale, "networkRetry", { attempt: 2, seconds: 10 }),
+      cable + " " + translate(locale, "waitRetry", { attempt: 2, seconds: 10 }));
+    assert.equal(progressHint(locale, "system"), cable);
+    assert.equal(errorText(locale, "networkUnavailable"), translate(locale, "networkUnavailable"));
+  }
+});
