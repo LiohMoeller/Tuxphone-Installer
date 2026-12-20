@@ -20,10 +20,12 @@ let win,
   plan,
   dir,
   cached,
+  workspace,
   quitting = false;
 async function cleanup() {
   plan = null;
   cached = null;
+  workspace = null;
   if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
   dir = null;
 }
@@ -116,33 +118,29 @@ async function action(op, input = {}) {
       return { mode: "locked", serial: selected.serial };
     }
 
-    // Reuse only fully prepared files for the same model, release and boot option.
-    // Device inspection and the final destructive confirmation are never cached.
-    if (
-      cached && cached.tag === tag && cached.code === code &&
-      cached.boot === input.boot
-    ) {
+    const controller = new AbortController();
+    download = { controller, locale: resolveLocale(input.locale), pending: null };
+    const signal = controller.signal;
+    const progress = (...args) => events.emit("step", ...args);
+    // A workspace belongs to exactly one model, release and boot choice.
+    // Retain incomplete parts for a retry in this session too.
+    if (workspace && (workspace.tag !== tag || workspace.code !== code ||
+        workspace.boot !== input.boot)) await cleanup();
+    if (cached) {
       try {
-        await images.verifyPrepared(cached.files, code, input.boot);
-      } catch {
+        await images.verifyPrepared(cached.files, code, input.boot, progress, signal);
+      } catch (error) {
+        signal.throwIfAborted();
         await cleanup();
       }
-    } else {
-      await cleanup();
     }
     if (!cached) {
-      dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
-      const controller = new AbortController();
-      download = { controller, locale: resolveLocale(input.locale), pending: null };
-      const files = await images.prepare(
-        dir,
-        tag,
-        input.boot,
-        (...args) => events.emit("step", ...args),
-        code,
-        controller.signal,
-      );
-      controller.signal.throwIfAborted();
+      if (!dir) {
+        dir = await createWorkspace(app.getPath("home"), app.getPath("temp"));
+        workspace = { tag, code, boot: input.boot };
+      }
+      const files = await images.prepare(dir, tag, input.boot, progress, code, signal);
+      signal.throwIfAborted();
       cached = { files, tag, code, boot: input.boot };
     }
     const files = cached.files;
@@ -240,10 +238,11 @@ else
     events.on("output", (line) => {
       if (!win.isDestroyed()) win.webContents.send("flash-output", line);
     });
-    let last = -1;
+    let last = -1, lastKey = "";
     events.on("step", (key, n) => {
-      if (n !== last) {
+      if (n !== last || key !== lastKey) {
         last = n;
+        lastKey = key;
         win.webContents.send("progress", key, n);
       }
     });
@@ -252,6 +251,7 @@ else
         throw Error("busy");
       busy = true;
       last = -1;
+      lastKey = "";
       const id = powerSaveBlocker.start("prevent-app-suspension");
       try {
         const { serial, releases, candidates, ...view } = await action(
@@ -262,8 +262,8 @@ else
       } catch (err) {
         selected = null;
         plan = null;
-        // A USB failure does not invalidate a completely prepared download.
-        if (!cached) await cleanup().catch(() => {});
+        // Keep same-release partial or verified downloads on recoverable errors.
+        // Explicit cancellation and exit still remove the entire workspace.
         return {
           mode: "error",
           reason:
