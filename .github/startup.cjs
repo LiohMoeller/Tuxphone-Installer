@@ -20,19 +20,25 @@ async function main() {
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await once(socket, "open");
   let id = 0;
+  async function command(method, params) {
+    const expected = ++id;
+    // Ignore unsolicited CDP events while awaiting the response.
+    return new Promise((resolve, reject) => {
+      function onMessage(event) {
+        const message = JSON.parse(event.data);
+        if (message.id !== expected) return;
+        socket.removeEventListener("message", onMessage);
+        if (message.error) reject(Error(JSON.stringify(message.error)));
+        else resolve(message.result);
+      }
+      socket.addEventListener("message", onMessage);
+      socket.send(JSON.stringify({ id: expected, method, params }));
+    });
+  }
   async function evaluate(expression) {
-    const reply = once(socket, "message");
-    socket.send(
-      JSON.stringify({
-        id: ++id,
-        method: "Runtime.evaluate",
-        params: { expression, returnByValue: true, awaitPromise: true },
-      }),
-    );
-    const message = JSON.parse((await reply)[0].data);
-    assert.equal(message.id, id);
-    assert.ok(!message.result.exceptionDetails, JSON.stringify(message));
-    return message.result.result.value;
+    const result = await command("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    assert.ok(!result.exceptionDetails, JSON.stringify(result));
+    return result.result.value;
   }
   const heading = "document.querySelector('h1')?.textContent";
   for (let n = 0; n < 30 && !(await evaluate(heading)); n++) await wait(200);
@@ -110,6 +116,54 @@ async function main() {
       language.startsWith("en") ? "Connect your phone" : translate(language, "heading");
     assert.equal(await evaluate(heading), expected);
     assert.equal(await evaluate("document.documentElement.lang"), language);
+  }
+  if (process.env.INSTALLER_SCREENSHOTS) {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const examples = [
+      { mode:"connect" },
+      { mode:"choose", platform:"sdm845", profiles:[
+        {name:"OnePlus 6",codename:"enchilada",platform:"sdm845",available:true},
+        {name:"Google Pixel 3a",codename:"sargo",platform:"sdm670",available:true},
+        {name:"Fairphone 5",codename:"fp5",platform:"sc7280",available:false},
+        {name:"SHIFTphone 8",codename:"otter",platform:"sc7280",available:false}
+      ] },
+      { mode:"fastboot", profile:{name:"OnePlus 6",codename:"enchilada"}, identified:true, source:"fastboot", model:"OnePlus 6", boot:true },
+      { mode:"releases", profile:{name:"OnePlus 6",codename:"enchilada"}, versions:[
+        {tag:"oneplus6-preview-267-1",published:"2026-12-20T12:00:00Z",notes:""}
+      ] },
+      { mode:"busy", op:"prepare" },
+      { mode:"locked", profile:{name:"OnePlus 6",codename:"enchilada"} },
+      { mode:"ready", profile:{name:"OnePlus 6",codename:"enchilada"}, tag:"oneplus6-preview-267-1" }
+    ];
+    for (const language of ["de-DE","en-US","fr-FR","it-IT","es-ES","nl-NL","pt-BR","ja-JP"]) {
+      const directory = path.join(process.env.INSTALLER_SCREENSHOTS, language.split("-")[0]);
+      fs.mkdirSync(directory, {recursive:true});
+      for (const [index, example] of examples.entries()) {
+        await evaluate(`(async () => {
+          locale = systemLocale = installerI18n.resolveLocale(${JSON.stringify(language)});
+          render(${JSON.stringify(example)});
+          if (${index} === 4) {
+            document.querySelector("h1").textContent = tr("download");
+            document.querySelector("progress").value = 42;
+            document.querySelector("#progress-hint").textContent = progressHint(locale,"download");
+          }
+          await document.fonts.ready;
+          await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
+        })()`);
+        await wait(250);
+        assert.ok(await evaluate(`(() => {
+          const heading = document.querySelector("h1");
+          const footer = document.querySelector("footer").getBoundingClientRect();
+          return !!heading.textContent && footer.bottom <= innerHeight + 1 &&
+            document.documentElement.scrollWidth <= innerWidth;
+        })()`), "Wizard layout overflow: " + language + " screen " + (index+1));
+        const png = await command("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
+        fs.writeFileSync(path.join(directory, (index+1)+".png"), Buffer.from(png.data,"base64"));
+      }
+    }
+    await evaluate("render({mode:'connect'})");
+    console.log("Captured 7 simulated installer screens in all 8 languages");
   }
   const result = await evaluate("window.installer.call('scan')");
   assert.equal(result.mode, "error");

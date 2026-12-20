@@ -51,8 +51,14 @@ jobs:
             dist/linux-unpacked/tuxphone-installer --no-sandbox --disable-gpu --remote-debugging-port=9222 &
             pid=$!
             trap "kill $pid || true" EXIT
-            node .github/startup.cjs
+            INSTALLER_SCREENSHOTS="$PWD/screenshot-output" node .github/startup.cjs
           '
+      - if: matrix.platform == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuxPhone-Installer-screenshots
+          path: screenshot-output/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: TuxPhone-Installer-${{ matrix.platform }}-x64
@@ -104,3 +110,36 @@ jobs:
           gh release create "$tag" assets/* --target "$GITHUB_SHA" --draft \
             --title "TuxPhone Installer $version" --notes-file "releases/$tag.md"
           gh release edit "$tag" --draft=false --latest
+
+  screenshots:
+    needs: [build, release]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' &&
+      needs.build.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TuxPhone-Installer-screenshots
+          path: screenshot-output
+      - name: Sync the tested wizard screenshots
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/master | cut -f1)" = "$GITHUB_SHA" || exit 0
+          for lang in de en fr it es nl pt ja; do
+            mkdir -p "docs/installer/$lang"
+            for n in 1 2 3 4 5 6 7; do
+              test -s "screenshot-output/$lang/$n.png"
+              cp "screenshot-output/$lang/$n.png" "docs/installer/$lang/$n.png"
+            done
+          done
+          git add docs/installer
+          git diff --cached --quiet && exit 0
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git commit -m "Sync verified localized installer screenshots"
+          git push origin HEAD:master
