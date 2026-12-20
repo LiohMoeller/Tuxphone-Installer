@@ -70,15 +70,15 @@ function validate(file, code = "enchilada") {
     fs.closeSync(fd);
   }
 }
-async function get(url, timeout = 3600000, signal) {
+async function get(url, timeout = 3600000, signal, headers = {}) {
   const r = await fetch(url, {
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
       : AbortSignal.timeout(timeout),
-    headers: { "User-Agent": "TuxPhone-Installer" },
+    headers: { "User-Agent": "TuxPhone-Installer", "Accept-Encoding": "identity", ...headers },
   });
   if (!r.ok || !r.url.startsWith("https://"))
-    throw Error("Download HTTP " + r.status);
+    throw Object.assign(Error("Download HTTP " + r.status), { status: r.status });
   return r;
 }
 const compatibleTag = /^oneplus6-(preview|stable)-\d+-\d+$/;
@@ -147,8 +147,108 @@ function parts(s, code = "enchilada") {
   );
   return list;
 }
+// A completed part is renamed only after the response has ended successfully.
+// An interrupted part remains private to this session and can resume by byte range.
+async function downloadPart(url, file, request, progress, signal) {
+  const partial = file + ".partial";
+  const complete = await fs.promises.stat(file).catch(e => {
+    if (e.code !== "ENOENT") throw e;
+  });
+  if (complete) { progress(1); return; }
+  let offset = (await fs.promises.stat(partial).catch(e => {
+    if (e.code !== "ENOENT") throw e;
+  }))?.size || 0;
+  let response;
+  try {
+    response = await request(url, offset ? { Range: "bytes=" + offset + "-" } : {});
+  } catch (e) {
+    if (!offset || e.status !== 416) throw e;
+    await fs.promises.rm(partial, { force: true });
+    offset = 0;
+    response = await request(url, {});
+  }
+  let size = Number(response.headers.get("content-length")) || 0;
+  if (response.status === 206) {
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("content-range") || "");
+    if (!offset || !range || Number(range[1]) !== offset ||
+        Number(range[2]) + 1 !== Number(range[3]) ||
+        (size && size !== Number(range[3]) - offset)) {
+      await response.body?.cancel();
+      await fs.promises.rm(partial, { force: true });
+      throw Error("Invalid download range");
+    }
+    size = Number(range[3]);
+  } else {
+    // A server can ignore Range. Never append a complete response.
+    offset = 0;
+  }
+  let total = offset;
+  progress(size ? total / size : 0);
+  await require("node:stream/promises").pipeline(
+    response.body,
+    async function* (source) {
+      for await (const chunk of source) {
+        total += chunk.length;
+        progress(size ? Math.min(1, total / size) : 0);
+        yield chunk;
+      }
+    },
+    fs.createWriteStream(partial, { flags: offset ? "a" : "w" }),
+    { signal },
+  );
+  if (size && total !== size) {
+    if (total > size) await fs.promises.rm(partial, { force: true });
+    throw Error("Incomplete download");
+  }
+  await fs.promises.rename(partial, file);
+  progress(1);
+}
+async function verifiedArchive(dir, base, list, archive, expected, request, progress, signal) {
+  // The archive is only renamed after the aggregate SHA-256 matches the manifest.
+  if (await fs.promises.stat(archive).catch(e => {
+    if (e.code !== "ENOENT") throw e;
+  })) {
+    if (await digestFile(archive, signal, fraction => progress("verifyImage", 65 + Math.floor(5 * fraction))) === expected)
+      return;
+    await fs.promises.rm(archive, { force: true });
+  }
+  for (const [i, part] of list.entries()) {
+    await downloadPart(base + part, path.join(dir, part), request,
+      fraction => progress("download", Math.floor(65 * (i + fraction) / list.length)), signal);
+  }
+  const hash = createHash("sha256");
+  const files = list.map(part => path.join(dir, part));
+  const total = (await Promise.all(files.map(file => fs.promises.stat(file))))
+    .reduce((n, st) => n + st.size, 0);
+  const tmp = archive + ".assembling";
+  let bytes = 0;
+  progress("verifyImage", 65);
+  try {
+    await require("node:stream/promises").pipeline(
+      async function* () {
+        for (const file of files)
+          for await (const chunk of fs.createReadStream(file, { signal })) {
+            hash.update(chunk);
+            bytes += chunk.length;
+            progress("verifyImage", 65 + Math.floor(5 * bytes / total));
+            yield chunk;
+          }
+      },
+      fs.createWriteStream(tmp, { flags: "w" }),
+      { signal },
+    );
+    if (hash.digest("hex") !== expected) {
+      for (const file of files) await fs.promises.rm(file, { force: true });
+      throw Error("SHA-256 mismatch");
+    }
+    await fs.promises.rename(tmp, archive);
+    for (const file of files) await fs.promises.rm(file, { force: true });
+  } finally {
+    await fs.promises.rm(tmp, { force: true });
+  }
+}
 async function prepare(dir, tag, boot, progress, code = "enchilada", signal) {
-  const request = (url) => get(url, undefined, signal);
+  const request = (url, headers) => get(url, undefined, signal, headers);
   const device = target(code),
     { image, prefix } = device;
   if (!compatibleTag.test(tag)) throw Error("selection");
@@ -165,70 +265,59 @@ async function prepare(dir, tag, boot, progress, code = "enchilada", signal) {
   const file = path.join(dir, image),
     archive = file + ".xz",
     loader = path.join(dir, device.loader);
-  const hash = createHash("sha256");
-  for (const [i, part] of list.entries()) {
-    const response = await request(base + part);
-    let total = 0,
-      size = Number(response.headers.get("content-length"));
-    await require("node:stream/promises").pipeline(
-      response.body,
-      async function* (source) {
-        for await (const chunk of source) {
-          total += chunk.length;
-          hash.update(chunk);
-          progress(
-            "download",
-            Math.floor((70 * (i + (size ? total / size : 0))) / list.length),
-          );
-          yield chunk;
-        }
-      },
-      fs.createWriteStream(archive, { flags: i ? "a" : "wx" }),
-      { signal },
-    );
-  }
-  if (hash.digest("hex") !== sum[1]) throw Error("SHA-256 mismatch");
+  await verifiedArchive(dir, base, list, archive, sum[1], request, progress, signal);
   progress("extract", 71);
-  // Explicit output filename, even if an archive supplies a different name.
-  await extract(archive, file, [], signal);
-  await fs.promises.unlink(archive);
+  await fs.promises.rm(file, { force: true });
+  // Hash the extracted bytes as they are written rather than rereading the image.
+  const digest = await extract(archive, file, [], signal, true);
   validate(file, code);
   if (boot) {
     progress("loader", 78);
     const zip = path.join(dir, "uboot.zip");
-    await require("node:stream/promises").pipeline(
-      (await request(device.uboot)).body,
-      fs.createWriteStream(zip, { flags: "wx" }),
-      { signal },
-    );
-    await extract(zip, loader, ["binaries/" + path.basename(loader)], signal);
-    const digest = createHash("sha256");
-    for await (const chunk of fs.createReadStream(loader, { signal }))
-      digest.update(chunk);
-    if (digest.digest("hex") !== device.sha256)
+    await fs.promises.rm(loader, { force: true });
+    await downloadPart(device.uboot, zip, request, () => {}, signal);
+    try {
+      await extract(zip, loader, ["binaries/" + path.basename(loader)], signal);
+    } catch (error) {
+      await fs.promises.rm(zip, { force: true });
+      throw error;
+    }
+    if (await digestFile(loader, signal) !== device.sha256) {
+      await fs.promises.rm(zip, { force: true });
       throw Error("U-Boot SHA-256 mismatch");
+    }
+    await fs.promises.rm(zip, { force: true });
   }
-  return { file, loader, code, digest: await digestFile(file, signal) };
+  await fs.promises.rm(archive, { force: true });
+  return { file, loader, code, digest };
 }
-async function digestFile(file, signal) {
+async function digestFile(file, signal, progress = () => {}) {
   const digest = createHash("sha256");
-  for await (const chunk of fs.createReadStream(file, { signal }))
+  const size = (await fs.promises.stat(file)).size;
+  let bytes = 0;
+  progress(0);
+  for await (const chunk of fs.createReadStream(file, { signal })) {
     digest.update(chunk);
+    bytes += chunk.length;
+    if (size) progress(bytes / size);
+  }
+  progress(1);
   return digest.digest("hex");
 }
-async function verifyPrepared(files, code, boot) {
+async function verifyPrepared(files, code, boot, progress = () => {}, signal) {
   const device = target(code);
   check(files.code === code && path.basename(files.file) === device.image);
-  if (await digestFile(files.file) !== files.digest)
+  if (await digestFile(files.file, signal, fraction => progress("verifyImage", Math.floor(75 * fraction))) !== files.digest)
     throw Error("SHA-256 mismatch");
   validate(files.file, code);
   if (boot) {
+    progress("loader", 78);
     check(path.basename(files.loader) === device.loader);
-    if (await digestFile(files.loader) !== device.sha256)
+    if (await digestFile(files.loader, signal) !== device.sha256)
       throw Error("U-Boot SHA-256 mismatch");
   }
 }
-async function extract(source, target, entries, signal) {
+async function extract(source, target, entries, signal, withDigest = false) {
   signal?.throwIfAborted();
   const proc = require("node:child_process").spawn(
     require("./tools").paths.zip,
@@ -236,20 +325,28 @@ async function extract(source, target, entries, signal) {
     { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
   );
   const done = require("node:events").once(proc, "close");
+  const hash = withDigest ? createHash("sha256") : null;
   try {
     const [[status]] = await Promise.all([
       done,
       require("node:stream/promises").pipeline(
         proc.stdout,
+        async function* (source) {
+          for await (const chunk of source) {
+            hash?.update(chunk);
+            yield chunk;
+          }
+        },
         fs.createWriteStream(target, { flags: "wx" }),
         { signal },
       ),
     ]);
     check(status === 0);
+    return hash?.digest("hex");
   } catch (e) {
     proc.kill();
     await done.catch(() => {});
     throw e;
   }
 }
-module.exports = { validate, releases, selectedTag, prepare, parts, extract, verifyPrepared };
+module.exports = { validate, releases, selectedTag, prepare, parts, extract, verifyPrepared, downloadPart, verifiedArchive };
