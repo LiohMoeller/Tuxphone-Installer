@@ -260,7 +260,8 @@ else
         );
         return view;
       } catch (err) {
-        selected = null;
+        const retryPrepare = op === "prepare" && err.message === "networkUnavailable" && !download?.controller.signal.aborted;
+        if (!retryPrepare) selected = null;
         plan = null;
         // Keep same-release partial or verified downloads on recoverable errors.
         // Explicit cancellation and exit still remove the entire workspace.
@@ -271,6 +272,7 @@ else
               ? "noSpace"
               : err.message.slice(-500),
           partial: op === "install" || op === "unlock",
+          ...(retryPrepare ? { retryPrepare: { model: input.model, boot: input.boot, tag: input.tag } } : {}),
         };
       } finally {
         // A download can finish while the confirmation dialog is still open.
