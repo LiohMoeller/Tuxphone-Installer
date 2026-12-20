@@ -58,7 +58,9 @@ Digite “OnePlus 6”. O modelo OnePlus 6T não é compatível. Desmarque apena
 
 ### 5. Baixando o sistema
 
-**Avançar** · O instalador baixa e verifica a imagem no computador. O Linux usa o cache do usuário ou a pasta temporária. Mantenha o cabo USB conectado.
+Clique em **Avançar**. O instalador baixa o sistema no seu computador, verifica a soma de verificação e extrai a imagem. Mantenha o cabo USB conectado. Dependendo da conexão, o download pode levar alguns minutos. Nesta etapa, nada é gravado no celular.
+
+No Linux, os arquivos são armazenados temporariamente em `~/.cache/tuxphone-installer` (ou `$XDG_CACHE_HOME/tuxphone-installer`, se configurado). Se não houver espaço suficiente ou a pasta não puder ser usada, o instalador usa a pasta temporária do sistema, geralmente `/tmp`. Ao fechar o instalador normalmente, os arquivos baixados e extraídos são excluídos.
 
 ![Baixando o sistema](docs/installer/pt/5.png)
 
@@ -80,16 +82,6 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Ajuda e créditos
 
-[GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) · [VibeOS](tuxphone/CREDITS)
+Se encontrar algum problema, você pode relatá-lo no [GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues).
 
-## Node.js 24 · x86-64
-
-```sh
-npm ci
-npm test
-npm start
-```
-
-AppImage · DEB · NSIS · macOS Intel → `npm run dist`
-
-[CI](.github/workflows/ci.yml) · [Development (EN)](README.en.md#development) · [UBports Installer](https://github.com/ubports/ubports-installer) · GPL-3.0-or-later
+O papel de parede espacial vem do [VibeOS](https://github.com/pulpoff/vibeos/tree/139584dd7b3d419205fc740a26451b8d6788d8ea/vibeos-launcher/parallax/solar-system). [Créditos e licença](tuxphone/CREDITS).

@@ -58,7 +58,9 @@ Der Installer schlägt dir die neueste passende Preview vor. Du kannst die Versi
 
 ### 5. System herunterladen
 
-Klicke auf **Weiter**. Der Installer lädt das System auf deinen Computer herunter, überprüft die Prüfsumme und entpackt das Image. Unter Linux verwendet er dafür deinen Benutzer-Cache oder das temporäre Verzeichnis. Je nach Internetverbindung kann der Download ein paar Minuten dauern. Lass bitte das USB-Kabel angeschlossen.
+Klicke auf **Weiter**. Der Installer lädt das System auf deinen Computer herunter, prüft die Prüfsumme und entpackt das Image. Lass bitte das USB-Kabel angeschlossen. Der Download kann je nach Internetverbindung mehrere Minuten dauern. In diesem Schritt wird noch nichts auf dein Telefon geschrieben.
+
+Unter Linux speichert der Installer die Dateien vorübergehend in `~/.cache/tuxphone-installer` (oder unter `$XDG_CACHE_HOME/tuxphone-installer`, falls dieses Verzeichnis konfiguriert ist). Wenn dort nicht genügend Platz ist oder der Ordner nicht genutzt werden kann, verwendet er das temporäre Verzeichnis des Systems, meist `/tmp`. Beim normalen Beenden des Installers werden die heruntergeladenen und entpackten Dateien wieder gelöscht.
 
 ![System herunterladen](docs/installer/de/5.png)
 
@@ -80,16 +82,6 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Hilfe und Bildnachweise
 
-[GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) · [VibeOS](tuxphone/CREDITS)
+Falls du auf ein Problem stösst, kannst du es unter [GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) melden.
 
-## Node.js 24 · x86-64
-
-```sh
-npm ci
-npm test
-npm start
-```
-
-AppImage · DEB · NSIS · macOS Intel → `npm run dist`
-
-[CI](.github/workflows/ci.yml) · [Development (EN)](README.en.md#development) · [UBports Installer](https://github.com/ubports/ubports-installer) · GPL-3.0-or-later
+Das Weltraumbild stammt aus [VibeOS](https://github.com/pulpoff/vibeos/tree/139584dd7b3d419205fc740a26451b8d6788d8ea/vibeos-launcher/parallax/solar-system). [Bildnachweise und Lizenz](tuxphone/CREDITS).

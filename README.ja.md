@@ -58,7 +58,9 @@ Fastboot · SDM845 · 端末で機種を確認してください。 失敗する
 
 ### 5. システムをダウンロード中
 
-**次へ** · パソコンにイメージをダウンロードして検証します。Linux ではユーザーキャッシュまたは一時フォルダーを使います。 USBケーブルを接続したままにしてください。
+**次へ** をクリックします。インストーラーはコンピューターにシステムをダウンロードし、チェックサムを検証してイメージを展開します。USB ケーブルは接続したままにしてください。インターネット接続によっては、ダウンロードに数分かかります。この段階では端末への書き込みは行われません。
+
+Linux では `~/.cache/tuxphone-installer`（設定されている場合は `$XDG_CACHE_HOME/tuxphone-installer`）にファイルを一時保存します。空き容量が不足している場合や、そのフォルダーを使えない場合は、システムの一時フォルダー（通常は `/tmp`）が使われます。インストーラーを通常どおり終了すると、ダウンロードしたファイルや展開したファイルが削除されます。
 
 ![システムをダウンロード中](docs/installer/ja/5.png)
 
@@ -80,16 +82,6 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## サポートと画像の出典
 
-[GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) · [VibeOS](tuxphone/CREDITS)
+問題が発生した場合は [GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) で報告してください。
 
-## Node.js 24 · x86-64
-
-```sh
-npm ci
-npm test
-npm start
-```
-
-AppImage · DEB · NSIS · macOS Intel → `npm run dist`
-
-[CI](.github/workflows/ci.yml) · [Development (EN)](README.en.md#development) · [UBports Installer](https://github.com/ubports/ubports-installer) · GPL-3.0-or-later
+宇宙の壁紙は [VibeOS](https://github.com/pulpoff/vibeos/tree/139584dd7b3d419205fc740a26451b8d6788d8ea/vibeos-launcher/parallax/solar-system) のものです。[画像の出典とライセンス](tuxphone/CREDITS)。

@@ -58,7 +58,9 @@ Type “OnePlus 6”. The OnePlus 6T is unsupported. Uncheck only if the same U-
 
 ### 5. Downloading system
 
-**Next** · The installer downloads and verifies the image locally. Linux uses the user cache or temporary directory. Keep the USB cable connected.
+Click **Next**. The installer downloads the system to your computer, verifies the checksum and extracts the image. Please keep the USB cable connected. Depending on your internet connection, the download may take several minutes. Nothing is written to your phone at this stage.
+
+On Linux, the installer temporarily stores the files in `~/.cache/tuxphone-installer` (or `$XDG_CACHE_HOME/tuxphone-installer` if configured). If there is not enough space there or the folder cannot be used, it uses the system's temporary directory, usually `/tmp`. When you quit the installer normally, the downloaded and extracted files are removed.
 
 ![Downloading system](docs/installer/en/5.png)
 
@@ -80,12 +82,6 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Help and credits
 
-[GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues) · [VibeOS](tuxphone/CREDITS)
+If you run into a problem, please report it on [GitHub Issues](https://github.com/LiohMoeller/Tuxphone-Installer/issues).
 
-## Development
-
-Use Node.js 24 and npm on x86-64. Run `npm ci`, `npm test`, then `npm start`. Run `npm run dist` for local packages. [CI builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) target AppImage, DEB, Windows NSIS and Intel macOS ZIP. Packages are unsigned. To publish, update the package version and lockfile, add release notes in releases/vVERSION.md and use the exact commit message `Release vVERSION` on master or select Publish when running the workflow on master. Normal pushes only build artifacts.
-
-This GPL-3.0-or-later fork uses the [UBports Installer](https://github.com/ubports/ubports-installer) plugin base, Electron packaging and UBports Android binaries. The dedicated wizard and device plugin live in tuxphone/. The original Ubuntu Touch interface and other upstream plugins remain in the source tree and are excluded from the application. Additional devices need their own reviewed flashing procedure and hardware tests.
-
-The installer verifies the split XZ against the release SHA256SUMS and the U-Boot binary against a pinned SHA-256. The release checksum is downloaded with the image and does not independently authenticate the publisher. The sparse GPT check verifies the primary header and table CRCs and enforces the 24 UTF-16 unit partition name limit. It does not validate the entire disk layout. Fastboot commands are bound to the selected serial. U-Boot targets only the verified active boot slot. The installer erases dtbo, writes userdata in 100 MB sparse transfers and requests a reboot only after success. A successful write does not confirm a successful boot.
+The space wallpaper comes from [VibeOS](https://github.com/pulpoff/vibeos/tree/139584dd7b3d419205fc740a26451b8d6788d8ea/vibeos-launcher/parallax/solar-system). [Image credits and licence](tuxphone/CREDITS).
