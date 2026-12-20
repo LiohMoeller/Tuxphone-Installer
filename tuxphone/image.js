@@ -71,14 +71,21 @@ function validate(file, code = "enchilada") {
   }
 }
 async function get(url, timeout = 3600000, signal, headers = {}) {
-  const r = await fetch(url, {
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
-      : AbortSignal.timeout(timeout),
-    headers: { "User-Agent": "TuxPhone-Installer", "Accept-Encoding": "identity", ...headers },
-  });
-  if (!r.ok || !r.url.startsWith("https://"))
+  const connect = new AbortController();
+  const timer = setTimeout(() => connect.abort(new DOMException("Connection timed out", "TimeoutError")), 30000);
+  let r;
+  try {
+    r = await fetch(url, {
+      signal: AbortSignal.any([connect.signal, AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]),
+      headers: { "User-Agent": "TuxPhone-Installer", "Accept-Encoding": "identity", ...headers },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!r.ok || !r.url.startsWith("https://")) {
+    await r.body?.cancel();
     throw Object.assign(Error("Download HTTP " + r.status), { status: r.status });
+  }
   return r;
 }
 const compatibleTag = /^oneplus6-(preview|stable)-\d+-\d+$/;
@@ -147,6 +154,38 @@ function parts(s, code = "enchilada") {
   );
   return list;
 }
+const retryDelays = [5, 10, 20, 40, 60];
+const transientCodes = new Set([
+  "ECONNRESET", "ECONNREFUSED", "ECONNABORTED", "ETIMEDOUT", "EPIPE",
+  "ENETDOWN", "ENETUNREACH", "EHOSTUNREACH", "EAI_AGAIN", "ENOTFOUND",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+function isTransient(error) {
+  if ([408, 429, 500, 502, 503, 504].includes(error?.status)) return true;
+  // Node fetch wraps socket/DNS failures in a TypeError with a cause.
+  for (let e = error; e; e = e.cause) {
+    if (e.name === "TimeoutError" || transientCodes.has(e.code) || e.code === "INCOMPLETE_DOWNLOAD")
+      return true;
+    if (e instanceof AggregateError && e.errors.some(isTransient)) return true;
+  }
+  return false;
+}
+async function retryNetwork(action, onRetry = () => {}, signal,
+  sleep = (seconds, signal) => require("node:timers/promises").setTimeout(seconds * 1000, undefined, { signal })) {
+  for (let i = 0; ; i++) {
+    signal?.throwIfAborted();
+    try {
+      return await action();
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!isTransient(error)) throw error;
+      if (i === retryDelays.length) throw Error("networkUnavailable", { cause: error });
+      onRetry(i + 1, retryDelays[i]);
+      await sleep(retryDelays[i], signal);
+    }
+  }
+}
 // A completed part is renamed only after the response has ended successfully.
 // An interrupted part remains private to this session and can resume by byte range.
 async function downloadPart(url, file, request, progress, signal) {
@@ -184,21 +223,41 @@ async function downloadPart(url, file, request, progress, signal) {
   }
   let total = offset;
   progress(size ? total / size : 0);
-  await require("node:stream/promises").pipeline(
-    response.body,
-    async function* (source) {
-      for await (const chunk of source) {
-        total += chunk.length;
-        progress(size ? Math.min(1, total / size) : 0);
-        yield chunk;
-      }
-    },
-    fs.createWriteStream(partial, { flags: offset ? "a" : "w" }),
-    { signal },
-  );
+  const idle = new AbortController();
+  let timer;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => idle.abort(new DOMException("Download stalled", "TimeoutError")), 60000);
+  };
+  arm();
+  try {
+    await require("node:stream/promises").pipeline(
+      response.body,
+      async function* (source) {
+        for await (const chunk of source) {
+          clearTimeout(timer);
+          total += chunk.length;
+          progress(size ? Math.min(1, total / size) : 0);
+          yield chunk;
+          arm();
+        }
+      },
+      fs.createWriteStream(partial, { flags: offset ? "a" : "w" }),
+      { signal: AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]) },
+    );
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (idle.signal.aborted) throw idle.signal.reason;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   if (size && total !== size) {
-    if (total > size) await fs.promises.rm(partial, { force: true });
-    throw Error("Incomplete download");
+    if (total > size) {
+      await fs.promises.rm(partial, { force: true });
+      throw Error("Invalid download length");
+    }
+    throw Object.assign(Error("Incomplete download"), { code: "INCOMPLETE_DOWNLOAD" });
   }
   await fs.promises.rename(partial, file);
   progress(1);
@@ -213,8 +272,14 @@ async function verifiedArchive(dir, base, list, archive, expected, request, prog
     await fs.promises.rm(archive, { force: true });
   }
   for (const [i, part] of list.entries()) {
-    await downloadPart(base + part, path.join(dir, part), request,
-      fraction => progress("download", Math.floor(65 * (i + fraction) / list.length)), signal);
+    let position = Math.floor(65 * i / list.length);
+    await retryNetwork(() => {
+      progress("download", position);
+      return downloadPart(base + part, path.join(dir, part), request, fraction => {
+        position = Math.floor(65 * (i + fraction) / list.length);
+        progress("download", position);
+      }, signal);
+    }, (attempt, seconds) => progress("networkRetry", position, { attempt, seconds }), signal);
   }
   const hash = createHash("sha256");
   const files = list.map(part => path.join(dir, part));
@@ -254,11 +319,12 @@ async function prepare(dir, tag, boot, progress, code = "enchilada", signal) {
   if (!compatibleTag.test(tag)) throw Error("selection");
   const base =
     "https://github.com/" + repository + "/releases/download/" + tag + "/";
-  const list = parts(
-    await (await request(base + prefix + "parts.txt")).text(),
-    code,
-  );
-  const sum = (await (await request(base + prefix + "SHA256SUMS")).text())
+  const metadata = name => retryNetwork(async () => {
+    progress("download", 0);
+    return (await get(base + prefix + name, 30000, signal)).text();
+  }, (attempt, seconds) => progress("networkRetry", 0, { attempt, seconds }), signal);
+  const list = parts(await metadata("parts.txt"), code);
+  const sum = (await metadata("SHA256SUMS"))
     .trim()
     .match(/^([0-9a-f]{64})  (.+)$/);
   check(sum && sum[2] === image + ".xz");
@@ -275,7 +341,10 @@ async function prepare(dir, tag, boot, progress, code = "enchilada", signal) {
     progress("loader", 78);
     const zip = path.join(dir, "uboot.zip");
     await fs.promises.rm(loader, { force: true });
-    await downloadPart(device.uboot, zip, request, () => {}, signal);
+    await retryNetwork(() => {
+      progress("loader", 78);
+      return downloadPart(device.uboot, zip, request, () => {}, signal);
+    }, (attempt, seconds) => progress("networkRetry", 78, { attempt, seconds }), signal);
     try {
       await extract(zip, loader, ["binaries/" + path.basename(loader)], signal);
     } catch (error) {
@@ -349,4 +418,4 @@ async function extract(source, target, entries, signal, withDigest = false) {
     throw e;
   }
 }
-module.exports = { validate, releases, selectedTag, prepare, parts, extract, verifyPrepared, downloadPart, verifiedArchive };
+module.exports = { validate, releases, selectedTag, prepare, parts, extract, verifyPrepared, downloadPart, verifiedArchive, retryNetwork, isTransient };
