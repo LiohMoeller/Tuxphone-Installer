@@ -135,9 +135,11 @@ jobs:
             for n in 1 2 3 4 5 6 7; do
               test -s "screenshot-output/$lang/$n.png"
               cp "screenshot-output/$lang/$n.png" "docs/installer/$lang/$n.png"
+              # docs/ is ignored for generated JSDoc; stage only the verified
+              # installer screenshots explicitly, including new image paths.
+              git add -f "docs/installer/$lang/$n.png"
             done
           done
-          git add docs/installer
           git diff --cached --quiet && exit 0
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
