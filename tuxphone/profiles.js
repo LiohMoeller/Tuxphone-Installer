@@ -8,11 +8,13 @@ const profiles = [
     devices: op6.aliases,
     models: [...op6.aliases, "oneplus 6"],
     installer: "enchilada",
+    fastbootKey: "up",
   },
   {
     name: "Google Pixel 3a",
     codename: "sargo",
     installer: "sargo",
+    fastbootKey: "down",
     platform: "sdm670",
     models: ["pixel 3a", "google pixel 3a", "sargo"],
   },
@@ -21,13 +23,17 @@ const profiles = [
     codename: "fp5",
     platform: "sc7280",
     models: ["fairphone 5", "fp5"],
+    fastbootKey: "down",
   },
   {
+    // Keep recognition to reject unsupported hardware, never advertise it.
+    listed: false,
     name: "SHIFTphone 8",
     codename: "otter",
     platform: "sc7280",
     devices: ["otter", "shiftphone8"],
     models: ["shiftphone 8", "shiftphone8", "otter"],
+    fastbootKey: "up",
   },
 ];
 function identify(device, model) {
@@ -43,9 +49,16 @@ function describe(p) {
     name: p.name,
     codename: p.codename,
     platform: p.platform,
+    fastbootKey: p.fastbootKey,
     available:
       p.installer === p.codename && ["enchilada", "sargo"].includes(p.codename),
   };
+}
+function isListed(profile) {
+  return profiles.some(p => p.codename === profile?.codename && p.listed !== false);
+}
+function publicProfiles() {
+  return profiles.filter(isListed).map(describe);
 }
 function requireInstaller(profile) {
   if (
@@ -73,6 +86,8 @@ function matchProduct(product) {
 module.exports = {
   matchProduct,
   profiles,
+  isListed,
+  publicProfiles,
   identify,
   describe,
   requireInstaller,

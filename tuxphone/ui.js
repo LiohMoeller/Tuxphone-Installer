@@ -102,7 +102,8 @@ function render(s) {
   languageSelect.setAttribute("aria-label", tr("language") + ": " + languageSelect.textContent);
   if (mode === "busy") closeLanguage();
   $("nav").setAttribute("aria-label", tr("steps"));
-  $("main").scrollTop = 0;
+  $("main").dataset.mode = mode;
+  $("section").scrollTop = 0;
   for (const el of ["nav", "section", "footer"]) $(el).replaceChildren();
   const i =
     mode === "done"
@@ -162,6 +163,12 @@ function render(s) {
       const detail = document.createElement("small");
       detail.textContent = p.codename + " · " + p.platform;
       name.append(detail);
+      if (p.fastbootKey) {
+        const hint = document.createElement("small");
+        hint.className = "fastboot-hint";
+        hint.textContent = tr(p.fastbootKey === "up" ? "fastbootUp" : "fastbootDown");
+        name.append(hint);
+      }
       const state = document.createElement("span");
       state.textContent = p.available ? "Alpha" : tr("planned");
       if (p.available) state.className = "available";

@@ -7,7 +7,7 @@ const {
 } = require("electron");
 const fs = require("node:fs/promises"),
   path = require("node:path");
-const { profiles, describe, requireInstaller } = require("./profiles");
+const { isListed, publicProfiles, requireInstaller } = require("./profiles");
 const { dialogText, versionLabel, resolveLocale } = require("./i18n");
 const images = require("./image");
 const { createWorkspace } = require("./storage");
@@ -31,7 +31,7 @@ async function cleanup() {
 }
 function scanView() {
   if (selected.mode === "fastboot" && !selected.identified)
-    return { mode: "choose", platform: selected.platform, profiles: selected.candidates };
+    return { mode: "choose", platform: selected.platform, profiles: selected.candidates.filter(isListed) };
   return selected;
 }
 const connectionIssues = new Set([
@@ -40,7 +40,7 @@ const connectionIssues = new Set([
 ]);
 async function action(op, input = {}) {
   if (op === "profiles")
-    return { mode: "profiles", profiles: profiles.map(describe) };
+    return { mode: "profiles", profiles: publicProfiles() };
   if (op === "scan") {
     plan = null;
     selected = null;
@@ -56,7 +56,7 @@ async function action(op, input = {}) {
     const candidate = selected.candidates.find(
       (p) => p.codename === input.codename,
     );
-    if (!candidate) throw Error("model");
+    if (!candidate || !isListed(candidate)) throw Error("model");
     await plugin.same(selected.serial);
     selected.profile = candidate;
     if (!selected.profile.available) selected.mode = "unavailable";

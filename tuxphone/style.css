@@ -15,7 +15,9 @@ body {
     system-ui,
     sans-serif;
   display: grid;
-  grid-template-columns: clamp(210px, 37vw, 50vh) 1fr;
+  grid-template-columns: clamp(210px, 37vw, 50vh) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   height: 100dvh;
 }
 aside {
@@ -71,11 +73,12 @@ nav .passed::before {
 }
 main {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 25px clamp(26px, 5.2vw, 68px) clamp(26px, 9.8vh, 70px);
-  gap: 24px;
-  overflow: auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 25px clamp(26px, 5.2vw, 68px) clamp(25px, 4.8vh, 40px);
+  gap: 18px;
+  overflow: hidden;
 }
 header,
 footer,
@@ -87,7 +90,9 @@ label {
 }
 header {
   justify-content: flex-end;
-  margin-right: -12px;
+  width: 100%;
+  max-width: 605px;
+  justify-self: center;
 }
 button,
 input,
@@ -130,10 +135,16 @@ section,
 footer {
   width: 100%;
   max-width: 605px;
-  align-self: center;
+  justify-self: center;
 }
 section {
-  margin-block: auto;
+  align-self: center;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #687287 transparent;
   overflow-wrap: anywhere;
 }
 h1 {
@@ -204,8 +215,10 @@ strong {
   padding-right: 9px;
 }
 footer {
+  align-self: end;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 12px;
 }
 footer button:not(.back) {
   min-height: 51px;
@@ -231,6 +244,16 @@ footer button:not(.back) {
   border-left: 2px solid #ffba91;
   padding-left: 14px;
   margin-top: 20px;
+}
+main[data-mode="connect"] section { line-height: 1.43; }
+main[data-mode="connect"] p + p { margin-top: 12px; }
+main[data-mode="connect"] .warn { margin-top: 12px; }
+main[data-mode="connect"] h1 { margin-bottom: 9px; }
+footer button.models:not(.back) {
+  margin-left: 0;
+  color: var(--accent);
+  border: 1px solid #c69a60;
+  background: transparent;
 }
 footer button.danger:not(.back) {
   background: #ffd0bd;
@@ -259,8 +282,8 @@ progress {
 }
 @media (max-width: 730px), (max-height: 590px) {
   main {
-    padding: 20px 24px 25px;
-    gap: 16px;
+    padding: 18px 24px 25px;
+    gap: 12px;
   }
   aside {
     padding: 27px 0 32px;
@@ -290,8 +313,7 @@ progress {
 }
 .profiles {
   margin-top: 15px;
-  max-height: 56vh;
-  overflow: auto;
+  max-height: none;
 }
 .profiles > * {
   display: flex;
@@ -300,7 +322,7 @@ progress {
   gap: 6px;
   width: 100%;
   text-align: left;
-  padding: 5px 10px;
+  padding: 7px 10px;
   border: 0;
   border-bottom: 1px solid #344158;
   border-radius: 0;
@@ -316,6 +338,7 @@ progress {
   color: #bbc7d9;
   font-size: 12px;
 }
+.profiles .fastboot-hint { color: #e5e6ee; margin-top: 2px; }
 .profiles > * > span + span {
   font-size: 13px;
   color: #cdcdd8;
@@ -327,7 +350,7 @@ progress {
 section:has(.flash-log:not([hidden])) {
   display: flex;
   flex-direction: column;
-  flex: 1 0 auto;
+  align-self: stretch;
   max-width: none;
   min-width: 0;
 }

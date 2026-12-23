@@ -120,21 +120,20 @@ async function main() {
   if (process.env.INSTALLER_SCREENSHOTS) {
     const fs = require("node:fs");
     const path = require("node:path");
+    const { publicProfiles } = require("../tuxphone/profiles");
+    const modelList = publicProfiles();
     const examples = [
       { mode:"connect" },
-      { mode:"choose", platform:"sdm845", profiles:[
-        {name:"OnePlus 6",codename:"enchilada",platform:"sdm845",available:true},
-        {name:"Google Pixel 3a",codename:"sargo",platform:"sdm670",available:true},
-        {name:"Fairphone 5",codename:"fp5",platform:"sc7280",available:false},
-        {name:"SHIFTphone 8",codename:"otter",platform:"sc7280",available:false}
-      ] },
+      { mode:"choose", platform:"sdm845", profiles:modelList },
       { mode:"fastboot", profile:{name:"OnePlus 6",codename:"enchilada"}, identified:true, source:"fastboot", model:"OnePlus 6", boot:true },
       { mode:"releases", profile:{name:"OnePlus 6",codename:"enchilada"}, versions:[
         {tag:"oneplus6-preview-267-1",published:"2026-12-20T12:00:00Z",notes:""}
       ] },
       { mode:"busy", op:"prepare" },
       { mode:"locked", profile:{name:"OnePlus 6",codename:"enchilada"} },
-      { mode:"ready", profile:{name:"OnePlus 6",codename:"enchilada"}, tag:"oneplus6-preview-267-1" }
+      { mode:"ready", profile:{name:"OnePlus 6",codename:"enchilada"}, tag:"oneplus6-preview-267-1" },
+      { mode:"connect", issue:"noDevice" },
+      { mode:"profiles", profiles:modelList }
     ];
     for (const language of ["de-DE","en-US","fr-FR","it-IT","es-ES","nl-NL","pt-BR","ja-JP"]) {
       const directory = path.join(process.env.INSTALLER_SCREENSHOTS, language.split("-")[0]);
@@ -155,16 +154,30 @@ async function main() {
         assert.ok(await evaluate(`(() => {
           const heading = document.querySelector("h1");
           const footer = document.querySelector("footer").getBoundingClientRect();
-          return !!heading.textContent && footer.bottom <= innerHeight + 1 &&
-            document.documentElement.scrollWidth <= innerWidth;
+          const main = document.querySelector("main");
+          const section = document.querySelector("section");
+          const contentFits = section.scrollHeight <= section.clientHeight + 2;
+          return !!heading.textContent && footer.bottom <= innerHeight - 20 &&
+            document.documentElement.scrollWidth <= innerWidth &&
+            main.scrollHeight <= main.clientHeight + 1 &&
+            (${index} !== 7 && ${index} !== 8 || contentFits);
         })()`), "Wizard layout overflow: " + language + " screen " + (index+1));
         const png = await command("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
         fs.writeFileSync(path.join(directory, (index+1)+".png"), Buffer.from(png.data,"base64"));
       }
     }
     await evaluate("render({mode:'connect'})");
-    console.log("Captured 7 simulated installer screens in all 8 languages");
+    console.log("Captured 9 simulated installer screens in all 8 languages");
   }
+  const models = await evaluate("window.installer.call('profiles')");
+  assert.equal(models.mode, "profiles");
+  for (const [codename, expected] of [["enchilada","up"],["sargo","down"],["fp5","down"]]) {
+    assert.equal(models.profiles.find(p => p.codename === codename).fastbootKey, expected);
+  }
+  await evaluate(`render(${JSON.stringify(models)})`);
+  assert.equal(await evaluate("document.querySelectorAll('.profiles .fastboot-hint').length"), 3);
+  assert.ok(!models.profiles.some(p => p.codename === "otter"));
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('.fastboot-hint')).every(e => e.textContent.includes('Fastboot'))"));
   const result = await evaluate("window.installer.call('scan')");
   assert.equal(result.mode, "connect");
   assert.equal(result.issue, "noDevice");

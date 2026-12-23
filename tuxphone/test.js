@@ -308,6 +308,25 @@ const {
   describe,
   requireInstaller,
 } = require("./profiles");
+test("SHIFTphone 8 is recognised defensively but omitted from public device lists", () => {
+  const { publicProfiles, isListed } = require("./profiles");
+  assert.deepEqual(publicProfiles().map(p => p.codename), ["enchilada","sargo","fp5"]);
+  const shift = describe(identify("otter","otter"));
+  assert.equal(isListed(shift), false);
+  assert.equal(shift.available, false);
+});
+test("Fastboot entry hints are model-specific, including planned devices", () => {
+  assert.deepEqual(profiles.map(p => [p.codename, describe(p).fastbootKey]), [
+    ["enchilada", "up"], ["sargo", "down"], ["fp5", "down"], ["otter", "up"],
+  ]);
+  const {translate} = require("./i18n");
+  for (const locale of ["de-DE","en-US","fr-FR","it-IT","es-ES","nl-NL","pt-BR","ja-JP"]) {
+    assert.notEqual(translate(locale,"fastbootUp"),translate(locale,"fastbootDown"));
+    assert.ok(translate(locale,"fastbootUp").includes("Fastboot"));
+    assert.ok(translate(locale,"fastbootDown").includes("Fastboot"));
+    assert.ok(translate(locale,"check").includes(translate(locale,"models")));
+  }
+});
 test("only enchilada and sargo can install", () => {
   assert.equal(profiles.length, 4);
   for (const p of profiles) {

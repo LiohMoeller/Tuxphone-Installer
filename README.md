@@ -14,7 +14,6 @@ Deutsch · [English](README.en.md) · [Français](README.fr.md) · [Italiano](RE
 | OnePlus 6 | enchilada | sdm845 | Alpha |
 | Google Pixel 3a | sargo | sdm670 | Alpha |
 | Fairphone 5 | fp5 | sc7280 | Vorgemerkt |
-| SHIFTphone 8 | otter | sc7280 | Vorgemerkt |
 
 Für die vorgemerkten Modelle ist noch kein Flash-Paket freigegeben.
 
