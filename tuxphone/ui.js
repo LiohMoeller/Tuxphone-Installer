@@ -126,6 +126,10 @@ function render(s) {
   const back = () => button(tr("back"), () => call("scan"), "back");
   if (mode === "connect") {
     title(tr("heading"));
+    if (s.issue) {
+      const message = line(tr(s.issue), "warn");
+      message.setAttribute("role", "status");
+    }
     line(
       tr("usb"),
     );
@@ -324,7 +328,9 @@ function render(s) {
         ? tr("loading")
         : s.op === "unlock"
           ? tr("onPhone")
-          : tr("checking"),
+          : s.op === "adb"
+            ? tr("fastbootStarting")
+            : tr("checking"),
     );
     add("section", "progress", "").max = 100;
     const hint = line(progressHint(locale, s.op === "prepare" ? "download" : ""));

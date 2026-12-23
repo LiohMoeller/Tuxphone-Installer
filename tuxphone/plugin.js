@@ -43,11 +43,16 @@ class TuxPhone extends Plugin {
     const f = (await this.run("fastboot", ["devices"]))
       .split(/\r?\n/)
       .filter((l) => l.trim());
-    ensure(a.length + f.length === 1);
-    const m = (a[0] || f[0])
-      .trim()
-      .match(/^([a-zA-Z0-9._-]+)\s+(device|fastboot)$/);
-    ensure(m && m[2] === (a.length ? "device" : "fastboot"));
+    const rows = [...a, ...f];
+    if (rows.some(row => /no permissions|permission denied|insufficient permissions|access denied/i.test(row)))
+      throw Error("usbPermission");
+    ensure(rows.length > 0, "noDevice");
+    ensure(rows.length === 1, "multipleDevices");
+    const m = rows[0].trim().match(/^([a-zA-Z0-9._-]+)\s+(device|fastboot|unauthorized|offline)$/);
+    ensure(m);
+    if (a.length && m[2] === "unauthorized") throw Error("adbUnauthorized");
+    if (a.length && m[2] === "offline") throw Error("adbOffline");
+    ensure(m[2] === (a.length ? "device" : "fastboot"));
     const serial = m[1];
     if (a.length) {
       const props = await this.run("adb", ["-s", serial, "shell", "getprop"]);
@@ -91,6 +96,23 @@ class TuxPhone extends Plugin {
   async reboot(serial) {
     await this.same(serial, "adb");
     await this.run("adb", ["-s", serial, "reboot", "bootloader"]);
+  }
+  // After a deliberate ADB reboot, wait for the same phone to enumerate.
+  // Only the read-only scan is retried; no unlock, flash or reboot is repeated.
+  async waitForFastboot(serial, attempts = 12, pause = () =>
+    require("node:timers/promises").setTimeout(1000)) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      try {
+        const current = await this.scan();
+        ensure(current.serial === serial, "changed");
+        if (current.mode === "fastboot") return current;
+        ensure(current.mode === "adb", "changed");
+      } catch (error) {
+        if (!["noDevice", "adbOffline"].includes(error.message)) throw error;
+      }
+      if (attempt + 1 < attempts) await pause();
+    }
+    throw Error("waitingFastboot");
   }
   async product(serial) {
     const out = await this.run("fastboot", ["-s", serial, "getvar", "product"]);

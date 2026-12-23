@@ -34,7 +34,9 @@ Les versions Windows et macOS ne sont pas encore signées numériquement. Vérif
 
 ### 1. Connectez votre téléphone
 
-Connectez un seul téléphone par USB. Activez le débogage USB dans Android et autorisez l’accès sur le téléphone. **Détecter l’appareil** → **Redémarrer en Fastboot** → **Détecter l’appareil**. En mode Fastboot, le programme vérifie l’identifiant du produit.
+Connectez un seul téléphone avec un câble USB de données. Si Android fonctionne, activez le débogage USB et autorisez l’accès. Choisissez **Détecter l’appareil**, puis **Redémarrer en Fastboot**. Le programme attend le redémarrage et détecte automatiquement le téléphone.
+
+Vous pouvez aussi éteindre le téléphone et démarrer directement en Fastboot : OnePlus 6 avec Volume + et Marche/Arrêt, Pixel 3a avec Volume - et Marche/Arrêt. Une fois le menu Fastboot visible, branchez le câble USB et choisissez **Détecter l’appareil**. Un bootloader déverrouillé ne suffit pas. En cas de problème de connexion, le programme affiche des conseils adaptés.
 
 ![Connectez votre téléphone](docs/installer/fr/1.png)
 

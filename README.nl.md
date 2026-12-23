@@ -34,7 +34,9 @@ De versies voor Windows en macOS zijn nog niet digitaal ondertekend. Controleer 
 
 ### 1. Sluit je telefoon aan
 
-Sluit één telefoon via USB aan. Schakel USB-foutopsporing in Android in en sta toegang toe op de telefoon. **Apparaat zoeken** → **Herstart in Fastboot** → **Apparaat zoeken**. In Fastboot wordt de product-ID gecontroleerd.
+Sluit één telefoon aan met een USB-datakabel. Als Android draait, schakel USB-foutopsporing in en geef toestemming op de telefoon. Kies **Apparaat zoeken** en daarna **Herstart in Fastboot**. Het installatieprogramma wacht op de herstart en detecteert de telefoon automatisch opnieuw.
+
+Je kunt de telefoon ook uitschakelen en direct in Fastboot starten: OnePlus 6 met Volume omhoog + Aan/uit, Pixel 3a met Volume omlaag + Aan/uit. Sluit de USB-kabel aan zodra het Fastboot-menu zichtbaar is en kies **Apparaat zoeken**. Een ontgrendelde bootloader alleen is niet genoeg. Bij verbindingsproblemen toont het installatieprogramma gerichte aanwijzingen.
 
 ![Sluit je telefoon aan](docs/installer/nl/1.png)
 

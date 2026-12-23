@@ -34,7 +34,9 @@ The Windows and macOS versions are not digitally signed yet. Take extra care to 
 
 ### 1. Connect your phone
 
-Connect just one phone via USB. Enable USB debugging in Android and allow access on the phone. **Detect device** → **Reboot to Fastboot** → **Detect device**. In Fastboot, the installer checks the product identifier.
+Connect just one phone via a USB data cable. If Android is running, enable USB debugging and authorize access on the phone. Select **Detect device**, then **Reboot to Fastboot**. The installer waits for the reboot and detects your phone again automatically.
+
+Alternatively, switch the phone off and boot directly into Fastboot: OnePlus 6 with Volume Up + Power, Pixel 3a with Volume Down + Power. Once you see the Fastboot menu, connect the USB cable and select **Detect device**. An unlocked bootloader alone is not enough. If the installer cannot detect the phone, it displays guidance for the specific connection issue.
 
 ![Connect your phone](docs/installer/en/1.png)
 

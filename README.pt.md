@@ -34,7 +34,9 @@ As versões para Windows e macOS ainda não têm assinatura digital. Por isso, v
 
 ### 1. Conecte o celular
 
-Conecte apenas um celular por USB. Ative a depuração USB no Android e permita o acesso no celular. **Detectar dispositivo** → **Reiniciar no Fastboot** → **Detectar dispositivo**. No Fastboot, o instalador verifica o identificador do produto.
+Conecte apenas um celular com um cabo de dados USB. Se o Android estiver funcionando, ative a depuração USB e autorize o acesso no celular. Escolha **Detectar dispositivo** e depois **Reiniciar no Fastboot**. O instalador aguarda a reinicialização e detecta automaticamente o celular.
+
+Você também pode desligar o celular e iniciar diretamente no Fastboot: OnePlus 6 com Aumentar volume + Ligar, Pixel 3a com Diminuir volume + Ligar. Quando aparecer o menu Fastboot, conecte o cabo USB e escolha **Detectar dispositivo**. O bootloader desbloqueado não é suficiente. Se houver problemas de conexão, o instalador mostra instruções específicas.
 
 ![Conecte o celular](docs/installer/pt/1.png)
 

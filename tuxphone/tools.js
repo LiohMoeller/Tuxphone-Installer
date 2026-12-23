@@ -20,12 +20,18 @@ async function run(tool, args, timeout = 15000, onLine) {
       if (input) createInterface({ input, crlfDelay: Infinity }).on("line", onLine);
     }
   }
-  const { stdout, stderr } = await result.catch(() => {
-    throw Error(tool === "fastboot" ? "reply" : "device");
+  const listing = (tool === "adb" || tool === "fastboot") && args.length === 1 && args[0] === "devices";
+  const permissionDenied = /no permissions|permission denied|insufficient permissions|access denied/i;
+  const failure = tool === "fastboot" ? "reply" : "device";
+  const { stdout, stderr } = await result.catch((error) => {
+    if (listing && permissionDenied.test(String(error.stdout || "") + "\n" + String(error.stderr || "")))
+      throw Error("usbPermission");
+    throw Error(failure);
   });
   const out = (stdout + "\n" + stderr).trim();
+  if (listing && permissionDenied.test(out)) throw Error("usbPermission");
   if (/FAILED|error:|unknown command|not found|no permissions/i.test(out))
-    throw Error(tool === "fastboot" ? "reply" : "device");
+    throw Error(failure);
   return out;
 }
 module.exports = { paths, run };

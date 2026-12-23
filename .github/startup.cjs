@@ -166,8 +166,12 @@ async function main() {
     console.log("Captured 7 simulated installer screens in all 8 languages");
   }
   const result = await evaluate("window.installer.call('scan')");
-  assert.equal(result.mode, "error");
-  assert.equal(result.reason, "device");
+  assert.equal(result.mode, "connect");
+  assert.equal(result.issue, "noDevice");
+  await evaluate(`render(${JSON.stringify(result)})`);
+  assert.equal(await evaluate("document.querySelector('section [role=status]').textContent"), translate(await evaluate("locale"), "noDevice"));
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('footer button')).some(b => b.textContent === tr('detect') && !b.disabled)"));
+  assert.ok(await evaluate("document.querySelector('section').textContent.includes('Fastboot')"));
   socket.close();
   console.log("Packaged wizard, translations, IPC and no-device guard passed");
 }

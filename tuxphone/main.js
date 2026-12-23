@@ -29,6 +29,15 @@ async function cleanup() {
   if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
   dir = null;
 }
+function scanView() {
+  if (selected.mode === "fastboot" && !selected.identified)
+    return { mode: "choose", platform: selected.platform, profiles: selected.candidates };
+  return selected;
+}
+const connectionIssues = new Set([
+  "noDevice", "multipleDevices", "adbUnauthorized", "adbOffline",
+  "usbPermission", "waitingFastboot", "device",
+]);
 async function action(op, input = {}) {
   if (op === "profiles")
     return { mode: "profiles", profiles: profiles.map(describe) };
@@ -36,13 +45,7 @@ async function action(op, input = {}) {
     plan = null;
     selected = null;
     selected = await plugin.scan();
-    if (selected.mode === "fastboot" && !selected.identified)
-      return {
-        mode: "choose",
-        platform: selected.platform,
-        profiles: selected.candidates,
-      };
-    return selected;
+    return scanView();
   }
   if (
     op === "select" &&
@@ -62,9 +65,11 @@ async function action(op, input = {}) {
   requireInstaller(selected?.profile);
   const { name, codename: code } = selected.profile;
   if (op === "adb" && selected?.mode === "adb") {
-    await plugin.reboot(selected.serial);
+    const serial = selected.serial;
+    await plugin.reboot(serial);
     selected = null;
-    return { mode: "connect" };
+    selected = await plugin.waitForFastboot(serial);
+    return scanView();
   }
   if (
     op === "unlock" &&
@@ -263,6 +268,8 @@ else
         const retryPrepare = op === "prepare" && err.message === "networkUnavailable" && !download?.controller.signal.aborted;
         if (!retryPrepare) selected = null;
         plan = null;
+        if (["scan", "adb"].includes(op) && connectionIssues.has(err.message))
+          return { mode: "connect", issue: err.message };
         // Keep same-release partial or verified downloads on recoverable errors.
         // Explicit cancellation and exit still remove the entire workspace.
         return {

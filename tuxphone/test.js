@@ -56,6 +56,77 @@ test("ADB recognizes enchilada and rejects fajita", async () => {
   );
   await assert.rejects(fake({ model: "fajita" }).plugin.detect());
 });
+test("connection diagnostics distinguish no phone, unauthorized, offline, permissions and multiple devices", async () => {
+  const cases = [
+    ["List of devices attached", "", "noDevice"],
+    ["List of devices attached\n* daemon started successfully\ntest unauthorized", "", "adbUnauthorized"],
+    ["List of devices attached\ntest offline", "", "adbOffline"],
+    ["", "???????? no permissions fastboot", "usbPermission"],
+    ["test no permissions (user)", "other fastboot", "usbPermission"],
+    ["test device", "other fastboot", "multipleDevices"],
+    ["", "test fastboot\nother fastboot", "multipleDevices"],
+  ];
+  for (const [adb, fastboot, reason] of cases) {
+    const calls = [];
+    const plugin = new TuxPhone(new EventEmitter(), async (tool, args) => {
+      calls.push([tool, ...args]);
+      assert.deepEqual(args, ["devices"], "unrecognized transport must never be queried or written");
+      return tool === "adb" ? adb : fastboot;
+    });
+    await assert.rejects(plugin.scan(), { message: reason });
+    calls.length = 0;
+    await assert.rejects(install(plugin), { message: reason });
+    assert.deepEqual(calls, [["adb", "devices"], ["fastboot", "devices"]]);
+  }
+});
+test("after one explicit ADB reboot, wait through USB re-enumeration for the same phone", async () => {
+  const plugin = fake({ model: "enchilada" }).plugin;
+  const adbRun = plugin.run;
+  const fastbootRun = fake().plugin.run;
+  let rebooted = false, polls = 0, rebootCount = 0, writes = 0;
+  plugin.run = async (tool, args) => {
+    if (args.includes("reboot")) {
+      assert.equal(tool, "adb");
+      assert.deepEqual(args, ["-s", "test", "reboot", "bootloader"]);
+      rebooted = true;
+      rebootCount++;
+      return "";
+    }
+    if (!rebooted) return adbRun(tool, args);
+    if (polls < 2) {
+      assert.deepEqual(args, ["devices"]);
+      if (tool === "adb" && polls === 1) return "test offline";
+      return "";
+    }
+    if (args[0] !== "devices" && args[2] !== "getvar") writes++;
+    return fastbootRun(tool, args);
+  };
+  assert.equal((await plugin.scan()).mode, "adb");
+  await plugin.reboot("test");
+  const result = await plugin.waitForFastboot("test", 4, async () => { polls++; });
+  assert.equal(result.mode, "fastboot");
+  assert.equal(result.source, "adb");
+  assert.equal(result.profile.codename, "enchilada");
+  assert.equal(rebootCount, 1);
+  assert.equal(writes, 0);
+});
+test("Fastboot wait stops safely on timeout, unexpected devices or model conflicts", async () => {
+  for (const [opts, reason, pauses] of [
+    [{ list: "" }, "waitingFastboot", 2],
+    [{ serial: "other" }, "changed", 0],
+    [{ list: "test fastboot\nother fastboot" }, "multipleDevices", 0],
+    [{ product: "sargo" }, "model", 0],
+  ]) {
+    const plugin = fake({ model: "enchilada" }).plugin;
+    await plugin.scan();
+    const { plugin: next, writes } = fake(opts);
+    plugin.run = next.run;
+    let count = 0;
+    await assert.rejects(plugin.waitForFastboot("test", 3, async () => { count++; }), { message: reason });
+    assert.equal(count, pauses);
+    assert.deepEqual(writes, []);
+  }
+});
 test("reject zero, multiple, switched or locked devices and slot changes", async () => {
   for (const opts of [
     { list: "" },
@@ -427,6 +498,7 @@ test("close during prepare can continue or abort; flashing stays protected", asy
       window = this;
     }
     loadFile() {}
+    isDestroyed() { return closed; }
     close() {
       let blocked = false;
       this.emit("close", {
@@ -479,12 +551,11 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   const images = require("./image");
   mock(images, "releases", async () => [{ tag, code }]);
   const proto = TuxPhone.prototype;
-  mock(proto, "scan", async () => ({
-    mode: "fastboot",
-    serial: "test",
-    identified: true,
-    profile,
-  }));
+  let scanIssue = "noDevice";
+  mock(proto, "scan", async () => {
+    if (scanIssue) throw Error(scanIssue);
+    return { mode: "fastboot", serial: "test", identified: true, profile };
+  });
   mock(proto, "same", async () => {});
   mock(proto, "checkProduct", async () => {});
   mock(proto, "inspect", async () => ({ serial: "test", code, slot: "a" }));
@@ -521,6 +592,13 @@ test("close during prepare can continue or abort; flashing stays protected", asy
   const handler = await ready.promise;
   const call = (op, options) => handler({ senderFrame: frame }, op, options);
   const opts = { model: profile.name, boot: true, tag, locale: "de-CH" };
+  for (const issue of ["noDevice", "multipleDevices", "adbUnauthorized", "adbOffline", "usbPermission"]) {
+    scanIssue = issue;
+    assert.deepEqual(await call("scan"), { mode: "connect", issue });
+    assert.equal((await call("releases", opts)).mode, "error");
+    assert.equal((await call("install", { confirm: "FLASH", backup: true })).mode, "error");
+  }
+  scanIssue = "";
   await call("scan");
   await call("releases", opts);
   const failed = await call("prepare", opts);

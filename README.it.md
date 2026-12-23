@@ -34,7 +34,9 @@ Le versioni per Windows e macOS non sono ancora firmate digitalmente. Verifica q
 
 ### 1. Collega il telefono
 
-Collega un solo telefono tramite USB. Attiva il debug USB in Android e autorizza l’accesso sul telefono. **Rileva dispositivo** → **Riavvia in Fastboot** → **Rileva dispositivo**. In modalità Fastboot viene verificato l’ID del prodotto.
+Collega un solo telefono con un cavo dati USB. Se Android è in esecuzione, attiva il debug USB e autorizza l’accesso sul telefono. Scegli **Rileva dispositivo**, poi **Riavvia in Fastboot**. L’installer attende il riavvio e rileva automaticamente il telefono.
+
+In alternativa spegni il telefono e avvialo direttamente in Fastboot: OnePlus 6 con Volume su + Accensione, Pixel 3a con Volume giù + Accensione. Quando appare il menu Fastboot, collega il cavo USB e scegli **Rileva dispositivo**. Il bootloader sbloccato non basta. In caso di problemi di connessione, l’installer mostra indicazioni specifiche.
 
 ![Collega il telefono](docs/installer/it/1.png)
 
