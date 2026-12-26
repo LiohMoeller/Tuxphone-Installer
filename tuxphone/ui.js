@@ -189,6 +189,7 @@ function render(s) {
     line(
       tr("android"),
     );
+    if (s.profile.codename === "sargo") line(tr("sargoFirmwareNotice"), "warn sargo-firmware-notice");
     button(tr("reboot"), () => call("adb"));
   } else if (mode === "fastboot") {
     const name = s.profile.name;
@@ -206,6 +207,7 @@ function render(s) {
     line(
       tr("typeModel", { name, excluded }),
     );
+    if (s.profile.codename === "sargo") line(tr("sargoFirmwareNotice"), "warn sargo-firmware-notice");
     const model = field(name);
     model.value = s.model ?? "";
     const boot = box(

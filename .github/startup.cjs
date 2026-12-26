@@ -103,6 +103,17 @@ async function main() {
           throw Error("Unsafe confirmation: " + mode);
         if (mode !== "fastboot") warnings.push(document.querySelector(".warn").textContent);
       }
+      // The recommendation is visible before unlocking or flashing, only for Pixel 3a.
+      for (const mode of ["adb", "fastboot"]) {
+        for (const p of [profile, {name:"Google Pixel 3a", codename:"sargo"}]) {
+          render({mode, profile:p, identified:true, source:mode});
+          const hint = document.querySelector(".sargo-firmware-notice");
+          if (p.codename === "sargo") {
+            if (!hint || hint.textContent !== tr("sargoFirmwareNotice")) throw Error("Missing localized firmware notice: " + mode);
+            if (hint.getBoundingClientRect().width <= 0 || hint.getBoundingClientRect().height <= 0) throw Error("Hidden firmware notice");
+          } else if (hint) throw Error("Pixel notice on other phone");
+        }
+      }
       const published = "2026-04-05T12:00:00Z";
       render({mode:"releases", profile, versions:[{tag, published, notes:""}]});
       const date = document.querySelector("time").textContent;
