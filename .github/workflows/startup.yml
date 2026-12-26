@@ -2,6 +2,9 @@ name: Linux startup
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
+    paths: ['tuxphone/**', '.github/startup.cjs', '.github/workflows/startup.yml', 'package*.json']
   workflow_dispatch:
 permissions:
   contents: read
