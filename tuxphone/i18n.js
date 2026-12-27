@@ -925,6 +925,43 @@ const installerI18n = (() => {
     };
     return { buttons: [tr("cancel"), tr(action + "Action")], detail: tr(action + "Detail") };
   }
-  return { catalogs, languages, locales, resolveLocale, translate, dialogText, versionLabel, errorText, progressHint };
+  // Release headings are a public contract shared with Tuxphone's generator.
+  const noteHeadings = {
+    de: ["Deutsch", "Änderungen"],
+    en: ["English", "Changes"],
+    fr: ["Français", "Nouveautés"],
+    it: ["Italiano", "Novità"],
+    es: ["Español", "Novedades"],
+    nl: ["Nederlands", "Nieuw in deze versie"],
+    pt: ["Português (Brasil)", "Novidades"],
+    ja: ["日本語", "新機能と改善点"],
+  };
+  function releaseNotes(value, notes) {
+    const locale = resolveLocale(value);
+    const language = locale.split("-")[0];
+    const body = typeof notes === "string" ? notes.replace(/\r\n/g, "\n") : "";
+    const parts = body.split(/^## ([^\n]+)$/m);
+    const sections = new Map();
+    for (let i = 1; i + 1 < parts.length; i += 2) {
+      const title = parts[i].trim();
+      const match = Object.entries(noteHeadings).find(([, [label]]) => label === title);
+      if (match && parts[i + 1].trim()) sections.set(match[0], parts[i + 1]);
+    }
+    // Older releases are bilingual or unstructured. Preserve the existing
+    // English fallback when a translation is absent; never mix languages.
+    const selected = [language, "en", "de", ...sections.keys()].find(id => sections.has(id));
+    const local = selected ? sections.get(selected) : body;
+    const heading = selected ? noteHeadings[selected][1] : null;
+    const lines = local.split("\n");
+    const start = lines.findIndex(line => {
+      const title = /^### (.+)$/.exec(line.trim())?.[1];
+      return title && (heading ? title.toLowerCase() === heading.toLowerCase() :
+        /^(?:Änderungen|Changes)$/i.test(title));
+    });
+    const text = (start >= 0 ? lines.slice(start + 1).join("\n") : local)
+      .trim().replace(/^#{1,6} /gm, "").replace(/^- /gm, "• ");
+    return text || translate(locale, "noNotes");
+  }
+  return { catalogs, languages, locales, resolveLocale, translate, dialogText, versionLabel, errorText, progressHint, releaseNotes };
 })();
 if (typeof module !== "undefined") module.exports = installerI18n;
