@@ -43,7 +43,9 @@ async function main() {
   const heading = "document.querySelector('h1')?.textContent";
   for (let n = 0; n < 30 && !(await evaluate(heading)); n++) await wait(200);
   const first = await evaluate(heading);
-  const { translate } = require("../tuxphone/i18n");
+  const { translate, releaseNotes } = require("../tuxphone/i18n");
+  const notes334 = require("./preview-334-notes.json");
+  const noteStarts = {de:"Bei einer Neuinstallation",en:"On a fresh installation",fr:"Sur une nouvelle installation",it:"Con una nuova installazione",es:"En una instalación nueva",nl:"Bij een nieuwe installatie",pt:"Em uma nova instalação",ja:"新規インストールでは"};
   const ids = "de-DE de-CH de-AT en-US en-GB fr-FR fr-CH it-IT it-CH es-ES nl-NL pt-BR ja-JP".split(" ");
   const initial = await evaluate("window.installer.locale");
   assert.ok(ids.includes(initial));
@@ -115,12 +117,17 @@ async function main() {
         }
       }
       const published = "2026-04-05T12:00:00Z";
-      render({mode:"releases", profile, versions:[{tag, published, notes:""}]});
+      render({mode:"releases", profile, versions:[{tag:"oneplus6-preview-334-1", published, notes:${JSON.stringify(notes334)}}]});
       const date = document.querySelector("time").textContent;
+      const pane = document.querySelector(".notes");
+      if (!pane || pane.getBoundingClientRect().width <= 0 || pane.getBoundingClientRect().height <= 0) throw Error("Missing or hidden release notes");
+      const displayedNotes = pane.textContent;
       render({mode:"connect"});
-      return {warnings, date, selected:document.querySelector('[aria-checked=true]').dataset.language};
+      return {warnings, date, displayedNotes, selected:document.querySelector('[aria-checked=true]').dataset.language};
     })()`);
     assert.equal(result.selected, id);
+    assert.ok(result.displayedNotes.startsWith("• " + noteStarts[id]), "Wrong notes language: " + language);
+    assert.equal(result.displayedNotes, releaseNotes(language, notes334));
     assert.deepEqual(result.warnings, ["wipe","eraseAll"].map(key => translate(language, key)));
     assert.equal(result.date, new Date("2026-04-05T12:00:00Z").toLocaleDateString(language, {dateStyle:"long"}));
     const expected = language.startsWith("de") ? "Telefon verbinden" :
@@ -138,7 +145,7 @@ async function main() {
       { mode:"choose", platform:"sdm845", profiles:modelList },
       { mode:"fastboot", profile:{name:"OnePlus 6",codename:"enchilada"}, identified:true, source:"fastboot", model:"OnePlus 6", boot:true },
       { mode:"releases", profile:{name:"OnePlus 6",codename:"enchilada"}, versions:[
-        {tag:"oneplus6-preview-267-1",published:"2026-12-20T12:00:00Z",notes:""}
+        {tag:"oneplus6-preview-334-1",published:"2026-12-27T16:56:27Z",notes:notes334}
       ] },
       { mode:"busy", op:"prepare" },
       { mode:"locked", profile:{name:"OnePlus 6",codename:"enchilada"} },

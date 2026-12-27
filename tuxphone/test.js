@@ -921,3 +921,47 @@ test("progress hints follow the current phase for every locale", () => {
     assert.equal(errorText(locale, "networkUnavailable"), translate(locale, "networkUnavailable"));
   }
 });
+
+// Exact corrected public Preview 334 notes exercise the parser used by the
+// real version-selection screen, with the API's CRLF and LF line endings.
+test("Preview 334 release notes display all eight actual languages", () => {
+  const { releaseNotes } = require("./i18n");
+  const body = require("../.github/preview-334-notes.json");
+  const expected = {
+    "fr-FR": "Sur une nouvelle installation",
+    "fr-CH": "Sur une nouvelle installation",
+    "it-IT": "Con una nuova installazione",
+    "it-CH": "Con una nuova installazione",
+    "es-ES": "En una instalación nueva",
+    "nl-NL": "Bij een nieuwe installatie",
+    "pt-BR": "Em uma nova instalação",
+    "ja-JP": "新規インストールでは",
+    "de-DE": "Bei einer Neuinstallation",
+    "de-CH": "Bei einer Neuinstallation",
+    "de-AT": "Bei einer Neuinstallation",
+    "en-US": "On a fresh installation",
+    "en-GB": "On a fresh installation",
+  };
+  for (const source of [body, body.replaceAll("\n", "\r\n")]) {
+    for (const [locale, first] of Object.entries(expected)) {
+      const result = releaseNotes(locale, source);
+      assert.ok(result.startsWith("• " + first), locale);
+      assert.ok(result.includes("Btrfs") && result.includes("ext4"), locale);
+      assert.equal(result.split("\n").filter(line => line.startsWith("• ")).length, 2, locale);
+      assert.ok(!result.includes("Technical changes"), locale);
+      for (const other of new Set(Object.values(expected))) {
+        if (other !== first) assert.ok(!result.includes(other), locale + ": mixed language");
+      }
+    }
+  }
+});
+test("historical bilingual, unstructured and missing notes fall back gracefully", () => {
+  const { releaseNotes, translate } = require("./i18n");
+  const historical = "## Deutsch\n\n### Änderungen\n\n- Alte Version\n\n## English\n\n### Changes\n\n- Old version";
+  assert.equal(releaseNotes("de-CH", historical), "• Alte Version");
+  assert.equal(releaseNotes("ja-JP", historical), "• Old version");
+  assert.equal(releaseNotes("en-US", "## Deutsch\n- Nur Deutsch"), "• Nur Deutsch");
+  assert.equal(releaseNotes("nl-NL", "### Changes\n- Older notes"), "• Older notes");
+  assert.equal(releaseNotes("pt-BR", "Plain old notes"), "Plain old notes");
+  assert.equal(releaseNotes("ja-JP", ""), translate("ja-JP", "noNotes"));
+});

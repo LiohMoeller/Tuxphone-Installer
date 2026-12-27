@@ -1,5 +1,5 @@
 const $ = (q) => document.querySelector(q);
-const { languages, resolveLocale, translate, errorText, versionLabel, progressHint } = installerI18n;
+const { languages, resolveLocale, translate, errorText, versionLabel, progressHint, releaseNotes } = installerI18n;
 let systemLocale = resolveLocale(window.installer.locale || navigator.language);
 let locale = systemLocale;
 const tr = (key, params) => translate(locale, key, params);
@@ -265,16 +265,7 @@ function render(s) {
       date.textContent = published.toLocaleDateString(locale, {
         dateStyle: "long",
       });
-      const blocks = version.notes.split(/^## (Deutsch|English)\s*$/m);
-      const index = blocks.indexOf(locale.startsWith("de-") ? "Deutsch" : "English");
-      const local = index > 0 ? blocks[index + 1] : version.notes;
-      const changes = local.split(/^### (?:Änderungen|Changes)\s*$/im);
-      notes.textContent =
-        (changes[1] || local)
-          .trim()
-          .replace(/^#{1,6} /gm, "")
-          .replace(/^- /gm, "• ") ||
-        tr("noNotes");
+      notes.textContent = releaseNotes(locale, version.notes);
       notes.scrollTop = 0;
     };
     select.onchange();
