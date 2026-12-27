@@ -965,3 +965,11 @@ test("historical bilingual, unstructured and missing notes fall back gracefully"
   assert.equal(releaseNotes("pt-BR", "Plain old notes"), "Plain old notes");
   assert.equal(releaseNotes("ja-JP", ""), translate("ja-JP", "noNotes"));
 });
+
+test("current Installer release notes have German and English first, followed by all six translations", () => {
+  const path = require("node:path");
+  const version = require("../package.json").version;
+  const body = fs.readFileSync(path.join(__dirname, "../releases", "v" + version + ".md"), "utf8");
+  assert.deepEqual([...body.matchAll(/^## (.+)\r?$/gm)].map(item => item[1].trim()),
+    ["Deutsch", "English", "Français", "Italiano", "Español", "Nederlands", "Português (Brasil)", "日本語"]);
+});
